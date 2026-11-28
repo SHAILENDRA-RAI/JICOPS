@@ -4,6 +4,7 @@ import { Link, Navigate } from "react-router";
 import { useAuth } from "../contexts/AuthContext";
 import { redeemInvitation } from "../lib/supabase/api";
 import { Capacitor } from "@capacitor/core";
+import { Browser } from "@capacitor/browser";
 import { supabase } from "../lib/supabase/client";
 import { authErrorMessage, isValidEmail, isValidIndianPhone } from "../lib/validation";
 
@@ -27,6 +28,40 @@ export function Auth() {
   }, [cooldown]);
 
   if (session && membership?.status === "active") return <Navigate to="/app/hq" replace />;
+
+  async function signInWithGoogle() {
+  setBusy(true);
+  setError(null);
+
+  const isNative = Capacitor.isNativePlatform();
+
+  try {
+    const { data, error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: isNative
+          ? "jicops://auth/callback"
+          : `${window.location.origin}/app/hq`,
+        skipBrowserRedirect: isNative,
+      },
+    });
+
+    if (error) throw error;
+
+    if (isNative && data.url) {
+      await Browser.open({ url: data.url });
+    }
+  } catch (reason) {
+    setError(
+      authErrorMessage(
+        reason instanceof Error
+          ? reason.message
+          : "Google sign-in could not be started."
+      )
+    );
+    setBusy(false);
+  }
+}
 
   async function sendOtp() {
     setError(null);
@@ -68,6 +103,46 @@ export function Auth() {
         <div className="auth-step">01 / {step === "otp" ? "02" : "01"}</div>
         {step === "contact" ? <>
           <h2>Enter Mission Control</h2><p>Phone is the primary way to access JICOPS.</p>
+          <button
+  type="button"
+  onClick={() => void signInWithGoogle()}
+  disabled={busy}
+  style={{
+    width: "100%",
+    height: 52,
+    marginTop: 22,
+    marginBottom: 18,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 12,
+    borderRadius: 100,
+    background: "#ffffff",
+    color: "#202124",
+    border: "1px solid #dadce0",
+    fontSize: 13,
+    fontWeight: 600,
+    cursor: "pointer",
+  }}
+>
+  <svg width="20" height="20" viewBox="0 0 48 48">
+    <path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11c-.5 2.5-2 4.6-4.2 6l6.8 5.3c4-3.7 6-9.1 6-15Z"/>
+    <path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.8-5.3c-1.9 1.3-4.2 2-6.7 2-5.2 0-9.6-3.5-11.2-8.2l-7 5.4C9.2 39.9 16.1 44 24 44Z"/>
+    <path fill="#FBBC05" d="M12.8 27.6a12 12 0 0 1 0-7.2l-7-5.4a20 20 0 0 0 0 18Z"/>
+    <path fill="#EA4335" d="M24 12.2c3 0 5.7 1 7.8 3l5.8-5.8C34.1 6 29.5 4 24 4 16.1 4 9.2 8.1 5.8 15l7 5.4c1.6-4.7 6-8.2 11.2-8.2Z"/>
+  </svg>
+  Continue with Google
+</button>
+
+<div style={{
+  textAlign: "center",
+  color: "var(--muted)",
+  fontSize: 8,
+  letterSpacing: ".12em",
+  marginBottom: 18
+}}>
+  OR CONTINUE WITH PHONE / EMAIL
+</div>
           <div className="auth-tabs"><button className={method === "phone" ? "active" : ""} onClick={() => { setMethod("phone"); setError(null); }}><Phone /> Phone</button><button className={method === "email" ? "active" : ""} onClick={() => { setMethod("email"); setError(null); }}><Mail /> Email</button></div>
           {method === "phone" ? <label className="phone-field"><span>Mobile number</span><div><b>IN +91</b><input inputMode="numeric" autoComplete="tel-national" maxLength={10} value={phone} onChange={(event) => setPhone(event.target.value.replace(/\D/g, ""))} placeholder="98765 43210" /></div></label>
             : <label className="phone-field"><span>Email address</span><div><Mail /><input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="hero@example.com" /></div></label>}
