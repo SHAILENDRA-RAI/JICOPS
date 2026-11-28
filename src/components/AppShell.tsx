@@ -23,7 +23,15 @@ export function AppShell() {
       <nav>{nav.map(({ to, label, icon: Icon }) => <NavLink key={to} to={to}><Icon size={19} /><span>{label}</span></NavLink>)}</nav>
       <div className="side-notifications"><NotificationCenter /><span>Mission signals</span></div>
       <NavLink to="/app/operations" className="mission-link"><Shield size={19} /><span>Mission control</span></NavLink>
-      <div className="side-profile"><div className="avatar sm">{avatar ? <img src={avatar} alt="" /> : displayName.slice(0, 2).toUpperCase()}</div><div><b>{displayName}</b><span>Authorised member</span></div></div>
+      <div className="side-profile"><NavLink
+  to="/app/identity"
+  className="avatar sm"
+  aria-label="Open my profile"
+  title="My Profile"
+  style={{ textDecoration: "none", cursor: "pointer" }}
+>
+  {avatar ? <img src={avatar} alt="" /> : displayName.slice(0, 2).toUpperCase()}
+</NavLink><div><b>{displayName}</b><span>Authorised member</span></div></div>
     </aside>
     <div className="app-main">
       <OfflineIndicator />
