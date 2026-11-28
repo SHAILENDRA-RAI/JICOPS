@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Check, KeyRound, Lock, Mail, Phone, RefreshCw, S
 import { Link, Navigate } from "react-router";
 import { useAuth } from "../contexts/AuthContext";
 import { redeemInvitation } from "../lib/supabase/api";
+import { Capacitor } from "@capacitor/core";
 import { supabase } from "../lib/supabase/client";
 import { authErrorMessage, isValidEmail, isValidIndianPhone } from "../lib/validation";
 
@@ -40,7 +41,9 @@ export function Auth() {
     setBusy(true);
     const result = method === "phone"
       ? await supabase.auth.signInWithOtp({ phone: `+91${phone}`, options: { shouldCreateUser: true } })
-      : await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: `${window.location.origin}/app/hq` } });
+      : await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: Capacitor.isNativePlatform()
+  ? "jicops://auth/callback"
+  : `${window.location.origin}/app/hq` } });
     setBusy(false);
     if (result.error) { setError(authErrorMessage(result.error.message)); return; }
     if (method === "phone") setStep("otp");
