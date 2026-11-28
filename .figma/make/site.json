@@ -1,0 +1,17 @@
+{
+  "title": "JICOPS",
+  "description": "JIC Operations & Coordination System — 30 people, one mission, zero lost heroes.",
+  "icons": {
+    "icon": "/favicon.png"
+  },
+  "openGraph": {
+    "image": "/brand/jicops-official.png"
+  },
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
