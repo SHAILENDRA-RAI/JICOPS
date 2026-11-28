@@ -35,7 +35,9 @@ export function AppShell() {
     </aside>
     <div className="app-main">
       <OfflineIndicator />
-      <header className="mobile-header"><NavLink to="/" className="mobile-logo"><img src="/brand/jicops-official.png" alt="JICOPS" /></NavLink><div><NotificationCenter /><div className="avatar sm">{avatar ? <img src={avatar} alt="" /> : displayName.slice(0, 2).toUpperCase()}</div></div></header>
+      <header className="mobile-header"><NavLink to="/" className="mobile-logo"><img src="/brand/jicops-official.png" alt="JICOPS" /></NavLink><div><NotificationCenter /><NavLink to="/app/identity" className="avatar sm" aria-label="Open my profile" title="My Profile" style={{ textDecoration: "none", cursor: "pointer" }}>
+  {avatar ? <img src={avatar} alt="" /> : displayName.slice(0, 2).toUpperCase()}
+</NavLink></div></header>
       <AnimatePresence mode="wait"><motion.main key={location.pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: .28 }}><Outlet /></motion.main></AnimatePresence>
     </div>
     <nav className="bottom-nav">{nav.map(({ to, label, icon: Icon }) => <NavLink key={to} to={to}><Icon size={20} /><span>{label === "Spider-Sense" ? "Sense" : label.replace("The ", "").replace("My ", "")}</span></NavLink>)}</nav>
