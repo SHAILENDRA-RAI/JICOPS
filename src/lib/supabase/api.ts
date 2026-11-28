@@ -52,7 +52,7 @@ export async function getMembership(userId: string) {
     .from("group_members")
     .select("group_id,profile_id,member_number,role,status,groups(id,name,slug)")
     .eq("profile_id", userId)
-    .in("status", ["pending", "active", "suspended"])
+    .in("status", ["pending", "active", "suspended", "removed"])
     .limit(1)
     .maybeSingle();
 
@@ -60,14 +60,6 @@ export async function getMembership(userId: string) {
   return data as Membership | null;
 }
 
-export async function redeemInvitation(code: string) {
-  const { data, error } = await supabase.rpc("redeem_invitation", {
-    p_code: code.trim(),
-  });
-
-  if (error) throw error;
-  return data as string;
-}
 
 export async function listCrew(groupId: string): Promise<Member[]> {
   const [{ data: rows, error }, { data: locations }, { data: activities }] =
@@ -428,52 +420,3 @@ export async function updateProfile(
   if (error) throw error;
 }
 
-export async function createInvitation(
-  groupId: string,
-  phone?: string,
-  email?: string,
-  role: "admin" | "member" = "member"
-) {
-  const { data, error } = await supabase.rpc("create_invitation", {
-    p_group_id: groupId,
-    p_phone: phone || null,
-    p_email: email || null,
-    p_role: role,
-  });
-
-  if (error) throw error;
-  return data as string;
-}
-
-export async function listPendingMembers(groupId: string) {
-  const { data, error } = await supabase
-    .from("group_members")
-    .select("profile_id,member_number,role,status,profiles(full_name,phone,email)")
-    .eq("group_id", groupId)
-    .eq("status", "pending")
-    .order("joined_at");
-
-  if (error) throw error;
-  return data;
-}
-
-export async function updateMemberStatus(
-  groupId: string,
-  profileId: string,
-  status: "active" | "suspended" | "removed"
-) {
-  const { data: auth } = await supabase.auth.getUser();
-
-  const { error } = await supabase
-    .from("group_members")
-    .update({
-      status,
-      approved_by: status === "active" ? auth.user?.id : null,
-      approved_at:
-        status === "active" ? new Date().toISOString() : null,
-    })
-    .eq("group_id", groupId)
-    .eq("profile_id", profileId);
-
-  if (error) throw error;
-}
