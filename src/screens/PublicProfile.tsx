@@ -1,8 +1,9 @@
-import { ArrowLeft, Github, Globe, GraduationCap, Instagram, Linkedin, Mail, Phone, UserRound, type LucideIcon } from "lucide-react";
+import { ArrowLeft, Globe, GraduationCap, Mail, Phone, UserRound } from "lucide-react";
 import { useNavigate, useParams } from "react-router";
 import { Avatar, Eyebrow, StatusDot } from "../components/ui";
 import { useCrew } from "../hooks/useCrew";
 import type { Member } from "../types";
+import "../styles/public-profile-icons.css";
 
 function safeExternalUrl(value?: string) {
   if (!value?.trim()) return "";
@@ -19,18 +20,28 @@ function phoneHref(phone?: string) {
   return value ? `tel:${value}` : "";
 }
 
-function SocialLink({ label, value, icon: Icon }: { label: string; value?: string; icon: LucideIcon }) {
+type SocialLinkProps = { label: string; value?: string; mark: string };
+
+function SocialLink({ label, value, mark }: SocialLinkProps) {
   const href = safeExternalUrl(value);
+  const content = (
+    <>
+      <span className="public-profile-social-mark" aria-hidden="true">{mark}</span>
+      <span>
+        <b>{label}</b>
+        <small>{href ? href.replace(/^https?:\/\//, "").replace(/\/$/, "") : "Not added"}</small>
+      </span>
+      {href && <span className="public-profile-open">Open ↗</span>}
+    </>
+  );
+
   return href ? (
     <a className="public-profile-social" href={href} target="_blank" rel="noopener noreferrer">
-      <Icon size={17} />
-      <span><b>{label}</b><small>{href.replace(/^https?:\/\//, "").replace(/\/$/, "")}</small></span>
-      <span className="public-profile-open">Open ↗</span>
+      {content}
     </a>
   ) : (
     <div className="public-profile-social unavailable">
-      <Icon size={17} />
-      <span><b>{label}</b><small>Not added</small></span>
+      {content}
     </div>
   );
 }
@@ -105,10 +116,10 @@ export function PublicProfile() {
 
             <section className="public-profile-card public-profile-social-card">
               <h2>Social profiles</h2>
-              <SocialLink label="Instagram" value={member.instagramUrl} icon={Instagram} />
-              <SocialLink label="LinkedIn" value={member.linkedinUrl} icon={Linkedin} />
-              <SocialLink label="GitHub" value={member.githubUrl} icon={Github} />
-              <SocialLink label="Portfolio / website" value={member.portfolioUrl} icon={Globe} />
+              <SocialLink label="Instagram" value={member.instagramUrl} mark="IG" />
+              <SocialLink label="LinkedIn" value={member.linkedinUrl} mark="in" />
+              <SocialLink label="GitHub" value={member.githubUrl} mark="GH" />
+              <SocialLink label="Portfolio / website" value={member.portfolioUrl} mark="↗" />
             </section>
           </div>
         </>
