@@ -41,6 +41,32 @@ function loadLeaflet(): Promise<any> {
       document.head.appendChild(link);
     }
 
+    const clusterStyles = [
+      "https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css",
+      "https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css",
+    ];
+
+    clusterStyles.forEach((href) => {
+      if (!document.querySelector(`link[href="${href}"]`)) {
+        const link = document.createElement("link");
+        link.rel = "stylesheet";
+        link.href = href;
+        document.head.appendChild(link);
+      }
+    });
+
+    const clusterScript = document.createElement("script");
+    clusterScript.src =
+      "https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js";
+    clusterScript.async = true;
+
+    clusterScript.onload = () => resolve((window as any).L);
+
+    // Keep the normal map working even if clustering cannot load.
+    clusterScript.onerror = () => resolve((window as any).L);
+
+    document.body.appendChild(clusterScript);
+
     const existingScript = document.getElementById(scriptId) as HTMLScriptElement | null;
 
     if (existingScript) {
@@ -161,8 +187,8 @@ export function MapCanvas({
         if (disposed || !containerRef.current) return;
 
         const map = L.map(containerRef.current, {
-          center: [19.1334, 72.9133],
-          zoom: 14,
+          center: [22.9734, 78.6569],
+          zoom: 5,
           zoomControl: false,
           scrollWheelZoom: true,
           preferCanvas: true,
@@ -184,7 +210,25 @@ export function MapCanvas({
         tiles.addTo(map);
 
         mapRef.current = map;
-        markerLayerRef.current = L.layerGroup().addTo(map);
+        const markerLayer =
+          typeof L.markerClusterGroup === "function"
+            ? L.markerClusterGroup({
+              maxClusterRadius: 55,
+              spiderfyOnMaxZoom: true,
+              zoomToBoundsOnClick: true,
+              showCoverageOnHover: false,
+              iconCreateFunction: (cluster: any) =>
+                L.divIcon({
+                  className: "jic-cluster-icon",
+                  html: `<span class="jic-map-cluster">${cluster.getChildCount()}</span>`,
+                  iconSize: [48, 48],
+                  iconAnchor: [24, 24],
+                }),
+              })
+            : L.layerGroup();
+
+        markerLayer.addTo(map);
+        markerLayerRef.current = markerLayer;
 
         observer = new ResizeObserver(() => {
           map.invalidateSize({ pan: false });
@@ -287,7 +331,7 @@ export function MapCanvas({
     if (!map) return;
 
     if (visibleMembers.length === 0) {
-      map.setView([19.1334, 72.9133], 14);
+      map.setView([22.9734, 78.6569], 5);
       return;
     }
 
