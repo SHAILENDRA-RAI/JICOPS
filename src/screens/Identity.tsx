@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ChangeEvent } from "react";
 import {
   AlertTriangle,
   Bell,
@@ -37,6 +37,7 @@ export function Identity() {
   const location = useLocationSharing();
   const [notifications, setNotifications] = useState(false);
   const [photo, setPhoto] = useState(user?.user_metadata?.avatar_url || "");
+  const [photoBusy, setPhotoBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteText, setDeleteText] = useState("");
@@ -57,18 +58,33 @@ export function Identity() {
   }, [user?.id]);
 
   async function updatePhoto() {
-    const selected = await chooseProfilePhoto().catch(() => undefined);
-    if (!selected || !user) return;
+    if (!user || photoBusy) return;
+    setPhotoBusy(true);
+    setError(null);
     try {
+      const selected = await chooseProfilePhoto();
+      if (!selected) return;
+
+      // Capacitor's webPath is readable by the WebView and works as an image
+      // source; fetch it here to upload the selected image bytes to Supabase.
       const response = await fetch(selected);
-      if (!response.ok) throw new Error("The selected photo could not be read.");
+      if (!response.ok) throw new Error("The selected photo could not be read. Please choose another image.");
       const blob = await response.blob();
-      const path = await uploadProfilePhoto(user.id, blob, blob.type.includes("png") ? "png" : "jpg");
+      if (!blob.size) throw new Error("The selected image is empty. Please choose another image.");
+
+      const extension = blob.type.includes("png") ? "png" : "jpg";
+      const path = await uploadProfilePhoto(user.id, blob, extension);
       const signedUrl = await getProfilePhotoUrl(path);
-      if (!signedUrl) throw new Error("The photo uploaded but could not be made available to your crew. Run the profile-photo access migration in Supabase.");
+      if (!signedUrl) {
+        throw new Error("The photo was uploaded, but JICOPS could not create a crew-visible photo link. Apply the profile-photo Storage migration in Supabase.");
+      }
       setPhoto(signedUrl);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Photo upload failed.");
+      const message = reason instanceof Error ? reason.message : "Profile photo upload failed.";
+      // Closing the native picker is not an upload failure.
+      if (!/cancel|cancelled|canceled/i.test(message)) setError(message);
+    } finally {
+      setPhotoBusy(false);
     }
   }
 
@@ -122,7 +138,9 @@ export function Identity() {
               <h2>{displayName}</h2>
               <p>{user?.phone || user?.email}</p>
             </div>
-            <PillButton variant="outline" onClick={() => void updatePhoto()}>Change photo</PillButton>
+            <PillButton variant="outline" onClick={() => void updatePhoto()} disabled={photoBusy}>
+              {photoBusy ? "Uploading…" : "Change photo"}
+            </PillButton>
           </div>
           <div className="bio">
             <span>Current signal</span>
@@ -193,7 +211,7 @@ export function Identity() {
             <p>This permanently deletes your sign-in, personal profile, contact details, profile photo, location history, device registrations and personal activity. Shared crew records you created may be reassigned to another active member so the rest of the crew is not removed.</p>
             <label>
               Type <b>{DELETE_PHRASE}</b> to confirm
-              <input value={deleteText} onChange={(event) => setDeleteText(event.target.value)} autoComplete="off" spellCheck={false} />
+              <input value={deleteText} onChange={(event: ChangeEvent<HTMLInputElement>) => setDeleteText(event.target.value)} autoComplete="off" spellCheck={false} />
             </label>
             {deleteError && <div className="auth-error">{deleteError}</div>}
             <div className="jicops-delete-actions">
