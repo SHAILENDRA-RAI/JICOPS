@@ -1,0 +1,32 @@
+/* JICOPS Sense mobile: keep every map control above the fixed bottom nav. */
+@media (max-width: 760px) {
+  .sense-page .map-controls {
+    position: fixed !important;
+    right: 12px !important;
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px) + 16px) !important;
+    z-index: 95 !important;
+  }
+
+  .sense-page .map-controls button {
+    width: 48px;
+    height: 48px;
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  .sense-page .map-tools {
+    position: fixed !important;
+    left: 12px !important;
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px) + 16px) !important;
+    z-index: 95 !important;
+  }
+}
+
+/* Google Maps-style heading fan around the current device marker. */
+.jic-direction-cone-outer {
+  filter: drop-shadow(0 0 10px rgb(59 130 246 / 22%));
+}
+
+.jic-direction-cone-inner {
+  filter: drop-shadow(0 0 7px rgb(59 130 246 / 30%));
+}
