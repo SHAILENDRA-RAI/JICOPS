@@ -244,3 +244,312 @@
     grid-template-columns: 240px minmax(240px, 500px);
   }
 }
+
+/* JICOPS follow-up: persistent Focus, public profile and full-height mobile Sense. */
+.member-sheet .member-number { display: inline-block; }
+.member-sheet .member-quick-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.member-sheet .member-quick-actions a,
+.member-sheet .member-quick-actions button { min-height: 72px; }
+.member-sheet .member-quick-actions a:focus-visible,
+.member-sheet .member-quick-actions button:focus-visible,
+.member-footer button:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+.member-sheet .member-quick-actions button:disabled { cursor: not-allowed; opacity: .5; }
+.member-meetup-button {
+  min-height: 36px;
+  padding: 0 12px;
+  gap: 7px;
+  border: 1px solid #36343a;
+  border-radius: 999px;
+  color: #f0a079;
+  background: #171419;
+}
+.member-meetup-button svg { color: var(--orange); }
+.member-meetup-button:disabled { opacity: .5; }
+.follow-route-chip { pointer-events: auto; }
+.follow-route-stop {
+  flex: 0 0 auto;
+  min-height: 30px;
+  padding: 0 11px;
+  border: 1px solid #604738;
+  border-radius: 999px;
+  background: #241710;
+  color: #ffb18b;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+.follow-route-stop:hover { background: #3a2117; }
+
+/* Sense must occupy exactly the space between the mobile app header and nav.
+   It is not a scrolling document: map gestures pan the map, never the page. */
+@media (max-width: 760px) {
+  body:has(.sense-page) { overflow: hidden; }
+  body:has(.sense-page) .app-frame {
+    min-height: 100dvh;
+    padding-bottom: 0 !important;
+    overflow: hidden;
+  }
+  body:has(.sense-page) .app-main { min-height: 0; }
+  body:has(.sense-page) .app-main > main:has(.sense-page) {
+    height: calc(100dvh - 60px - env(safe-area-inset-top) - 68px - env(safe-area-inset-bottom));
+    min-height: 0;
+    overflow: hidden;
+    padding: 0;
+  }
+  .sense-page {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+    touch-action: pan-x pan-y;
+  }
+  .sense-page .map-canvas {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .sense-page .jicops-map-surface { touch-action: pan-x pan-y; }
+  .sense-page .map-topbar {
+    top: 12px;
+    left: 56px;
+    right: 12px;
+    display: block;
+    width: auto;
+  }
+  .sense-page .map-topbar .map-search {
+    width: 100%;
+    height: 48px;
+  }
+  .sense-page .mobile-map-back { top: 12px; left: 12px; }
+  .sense-page .map-canvas .map-controls {
+    right: 12px;
+    bottom: 18px;
+  }
+  .sense-page .map-canvas .map-tools {
+    left: 12px;
+    bottom: 18px;
+    display: flex;
+  }
+  .sense-page .map-canvas .map-tools button,
+  .sense-page .map-canvas .map-tools button:not(:first-child) {
+    display: inline-flex;
+  }
+  .sense-page .map-legend { display: none; }
+  .sense-page .search-results {
+    top: 66px;
+    left: 56px;
+    right: 12px;
+    width: auto;
+    transform: none;
+  }
+  .sense-page .follow-route-chip {
+    top: 72px;
+    right: 12px;
+    left: auto;
+    width: min(310px, calc(100% - 24px));
+    min-height: 46px;
+    padding: 8px 10px;
+  }
+  .sense-page .member-sheet,
+  .sense-page .target-panel {
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    top: auto;
+    width: auto;
+    max-height: calc(100% - 78px);
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: 22px;
+    border-radius: 23px;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .sense-page .member-sheet:before {
+    content: "";
+    display: block;
+    width: 38px;
+    height: 3px;
+    margin: -10px auto 17px;
+    border-radius: 3px;
+    background: #484850;
+  }
+}
+
+/* Public profile screen */
+.public-profile-page { max-width: 1100px; margin-inline: auto; }
+.public-profile-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  margin: 2px 0 24px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #111116;
+  color: #d5d5dc;
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .07em;
+}
+.public-profile-hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  min-height: 220px;
+  padding: 30px;
+  overflow: hidden;
+  border: 1px solid #2b2b34;
+  border-radius: 22px;
+  background: linear-gradient(120deg, #17131b, #101116 70%);
+}
+.public-profile-hero .avatar { z-index: 1; width: 100px; height: 100px; flex: 0 0 100px; font-size: 25px; }
+.public-profile-orbit { position: absolute; right: 6%; top: -120px; width: 330px; height: 330px; border: 1px solid #ff704833; border-radius: 50%; box-shadow: 0 0 0 30px #8055ff0a, 0 0 0 64px #ff704808; }
+.public-profile-identity { z-index: 1; min-width: 0; }
+.public-profile-identity h1 { margin: 8px 0 4px; font-size: clamp(30px, 5vw, 48px); line-height: 1; letter-spacing: -.05em; overflow-wrap: anywhere; }
+.public-profile-identity > p { color: #c6c6ce; font-size: 12px; }
+.public-profile-status { display: inline-flex; align-items: center; gap: 7px; margin-top: 13px; color: var(--green); font-size: 8px; letter-spacing: .08em; text-transform: uppercase; }
+.public-profile-status.stale { color: #f4c75e; }
+.public-profile-status.paused { color: var(--muted); }
+.public-profile-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px; }
+.public-profile-card { min-width: 0; padding: 22px; border: 1px solid var(--line); border-radius: 17px; background: #101014; }
+.public-profile-card h2 { margin-bottom: 15px; font-size: 14px; letter-spacing: -.02em; }
+.public-profile-bio { margin-bottom: 14px; color: #c4c4cd; font-size: 11px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.public-profile-detail,
+.public-profile-contact { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px 0; border-top: 1px solid #28282f; }
+.public-profile-detail > svg,
+.public-profile-contact > svg { flex: 0 0 auto; color: var(--orange); }
+.public-profile-detail > span,
+.public-profile-contact > span { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.public-profile-detail small,
+.public-profile-contact small { color: var(--muted); font-size: 8px; text-transform: uppercase; letter-spacing: .08em; }
+.public-profile-detail b,
+.public-profile-contact b { color: #f0f0f4; font-size: 10px; font-weight: 650; overflow-wrap: anywhere; }
+.public-profile-contact.unavailable { opacity: .55; }
+.public-profile-social-card { grid-column: 1 / -1; }
+.public-profile-social { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 58px; padding: 9px 0; border-top: 1px solid #28282f; }
+.public-profile-social > svg { flex: 0 0 auto; color: var(--orange); }
+.public-profile-social > span:nth-child(2) { display: flex; flex: 1; flex-direction: column; gap: 4px; min-width: 0; }
+.public-profile-social b { color: #f4f4f6; font-size: 10px; }
+.public-profile-social small { color: #9999a3; font-size: 8px; overflow-wrap: anywhere; }
+.public-profile-open { color: #f4a17c; font-size: 8px; text-transform: uppercase; letter-spacing: .08em; }
+.public-profile-social.unavailable { opacity: .45; }
+.public-profile-unavailable { display: grid; justify-items: start; gap: 12px; padding: 35px; border: 1px solid var(--line); border-radius: 18px; background: #101014; }
+.public-profile-unavailable svg { color: var(--orange); }
+.public-profile-unavailable h1 { font-size: 28px; }
+.public-profile-unavailable p { color: var(--muted); font-size: 11px; line-height: 1.6; }
+
+/* Destructive account action */
+.identity-delete { color: #ff8f8f !important; }
+.identity-delete > span { color: #ff7373 !important; }
+.identity-delete small { color: #b88181 !important; }
+.jicops-dialog-backdrop { position: fixed; z-index: 300; inset: 0; display: grid; place-items: center; padding: 18px; background: #000b; backdrop-filter: blur(9px); }
+.jicops-delete-dialog { position: relative; width: min(460px, 100%); padding: 26px; border: 1px solid #533737; border-radius: 20px; background: #141116; box-shadow: 0 25px 90px #000b; }
+.jicops-dialog-close { position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid #36313a; border-radius: 50%; color: #ddd; }
+.jicops-dialog-close svg { width: 16px; }
+.jicops-delete-icon { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 16px; border: 1px solid #784343; border-radius: 13px; background: #2b1518; color: #ff8585; }
+.jicops-delete-dialog h2 { margin-bottom: 10px; font-size: 21px; letter-spacing: -.04em; }
+.jicops-delete-dialog > p { color: #aaa6b0; font-size: 10px; line-height: 1.7; }
+.jicops-delete-dialog label { display: grid; gap: 8px; margin-top: 20px; color: #c6c1cb; font-size: 9px; }
+.jicops-delete-dialog label b { color: #ffb0b0; font-size: 9px; overflow-wrap: anywhere; }
+.jicops-delete-dialog input { min-height: 44px; padding: 0 11px; border: 1px solid #594044; border-radius: 9px; outline: none; background: #0d0b10; color: white; font-size: 10px; }
+.jicops-delete-dialog input:focus { border-color: #dd6c6c; }
+.jicops-delete-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.jicops-delete-actions button { min-height: 40px; padding: 0 14px; border: 1px solid #393640; border-radius: 999px; color: #d4d0d8; font-size: 9px; font-weight: 750; text-transform: uppercase; }
+.jicops-delete-actions button.danger { border-color: #913f49; background: #61242d; color: #fff; }
+.jicops-delete-actions button:disabled { cursor: not-allowed; opacity: .38; }
+
+@media (max-width: 760px) {
+  .public-profile-page { padding: 18px 14px 34px; }
+  .public-profile-hero { min-height: 165px; gap: 14px; padding: 20px 16px; }
+  .public-profile-hero .avatar { width: 72px; height: 72px; flex-basis: 72px; font-size: 19px; }
+  .public-profile-grid { grid-template-columns: 1fr; }
+  .public-profile-social-card { grid-column: auto; }
+  .public-profile-card { padding: 17px; }
+  .jicops-delete-dialog { padding: 22px 18px; }
+}
+
+
+/* Map avatar: keep initials underneath the photo as a reliable load fallback. */
+.jic-map-pin > span {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+.jic-map-pin > img {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+/* Contact details are required before an active member can enter the app. */
+.contact-required-screen {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 24px;
+  background: radial-gradient(circle at 80% 10%, #20162b, #08080b 54%);
+}
+.contact-required-card {
+  width: min(620px, 100%);
+  padding: 28px;
+  border: 1px solid #302d37;
+  border-radius: 22px;
+  background: #101015ed;
+  box-shadow: 0 25px 80px #0009;
+}
+.contact-required-icon {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  margin-bottom: 18px;
+  place-items: center;
+  border: 1px solid #71452f;
+  border-radius: 13px;
+  background: #261910;
+  color: var(--orange);
+}
+.contact-required-card > h1 {
+  margin: 10px 0;
+  font-size: clamp(26px, 5vw, 38px);
+  letter-spacing: -.05em;
+}
+.contact-required-card > p {
+  max-width: 500px;
+  margin-bottom: 20px;
+  color: #aaaab4;
+  font-size: 11px;
+  line-height: 1.7;
+}
+.contact-required-card .profile-editor {
+  margin-bottom: 0 !important;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+@media (max-width: 760px) {
+  .contact-required-screen { min-height: 100dvh; align-items: start; padding: 18px 12px; }
+  .contact-required-card { padding: 21px 16px; }
+}
+
+/* Win over the legacy 100vh mobile height rule in src/index.css. */
+@media (max-width: 760px) {
+  body:has(.sense-page) .app-main > main:has(.sense-page) .sense-page {
+    height: 100%;
+    min-height: 0;
+  }
+  body:has(.sense-page) .app-main > main:has(.sense-page) .sense-page .map-canvas {
+    height: 100%;
+    min-height: 0;
+  }
+}
