@@ -45,34 +45,44 @@ type CrewRow = {
   profiles: {
     full_name: string | null;
     phone: string | null;
+    email: string | null;
     avatar_path: string | null;
+    updated_at: string | null;
     college: string | null;
     department: string | null;
     bio: string | null;
-    contact_visible: boolean;
+    instagram_url: string | null;
+    linkedin_url: string | null;
+    github_url: string | null;
+    portfolio_url: string | null;
   } | null;
 };
 
+const avatarUrlCache = new Map<string, { url: string; expiresAt: number }>();
+
 async function avatarUrl(path: string | null): Promise<string> {
   if (!path) return "";
-
+  const cached = avatarUrlCache.get(path);
+  if (cached && cached.expiresAt > Date.now() + 60_000) return cached.url;
   try {
-    // Photos live in a private bucket. The SQL migration in this patch grants
-    // active group members read access before Supabase creates this signed URL.
     const { data, error } = await supabase.storage
       .from("profile-photos")
       .createSignedUrl(path, 60 * 60 * 24);
-
     if (error) {
-      console.warn("JICOPS could not create a profile-photo URL:", error.message);
+      console.warn("JICOPS profile photo could not be signed:", error.message);
       return "";
     }
-
-    return data?.signedUrl ?? "";
+    const signedUrl = data?.signedUrl ?? "";
+    if (signedUrl) avatarUrlCache.set(path, { url: signedUrl, expiresAt: Date.now() + 23 * 60 * 60 * 1000 });
+    return signedUrl;
   } catch (reason) {
-    console.warn("JICOPS profile-photo URL request failed:", reason);
+    console.warn("JICOPS profile photo request failed:", reason);
     return "";
   }
+}
+
+export async function getProfilePhotoUrl(path: string) {
+  return avatarUrl(path);
 }
 
 export async function getMembership(userId: string) {
@@ -94,7 +104,7 @@ export async function listCrew(groupId: string): Promise<Member[]> {
       supabase
         .from("group_members")
         .select(
-          "profile_id,member_number,role,profiles(full_name,phone,avatar_path,college,department,bio,contact_visible)"
+          "profile_id,member_number,role,profiles(full_name,phone,email,avatar_path,updated_at,college,department,bio,instagram_url,linkedin_url,github_url,portfolio_url)"
         )
         .eq("group_id", groupId)
         .eq("status", "active")
@@ -180,6 +190,11 @@ export async function listCrew(groupId: string): Promise<Member[]> {
             .filter(Boolean)
             .join(" · ") || "JIC",
         bio: profile?.bio || "",
+        email: profile?.email || "",
+        instagramUrl: profile?.instagram_url || "",
+        linkedinUrl: profile?.linkedin_url || "",
+        githubUrl: profile?.github_url || "",
+        portfolioUrl: profile?.portfolio_url || "",
         activity: currentActivity?.activity_type || "No active signal",
         activityDetail:
           currentActivity?.detail || "Quiet in the neighbourhood",
@@ -192,7 +207,9 @@ export async function listCrew(groupId: string): Promise<Member[]> {
               })
             : "Not sharing",
         distance: "—",
-        phone: profile?.contact_visible ? profile.phone || "" : "",
+        // Phone numbers are required public contact details for active crew.
+        // The legacy contact_visible flag is intentionally no longer read.
+        phone: profile?.phone || "",
         photo,
         latitude: canShowLocation ? position!.latitude ?? undefined : undefined,
         longitude: canShowLocation ? position!.longitude ?? undefined : undefined,
@@ -245,6 +262,18 @@ export function subscribeToCrew(groupId: string, refresh: () => void) {
         schema: "public",
         table: "activities",
         filter: `group_id=eq.${groupId}`,
+      },
+      refresh
+    )
+    // Profiles have no group_id column, so RLS limits which same-group
+    // profile changes the subscriber can receive. This refreshes signed
+    // avatar URLs and public details after a member edits their profile.
+    .on(
+      "postgres_changes",
+      {
+        event: "UPDATE",
+        schema: "public",
+        table: "profiles",
       },
       refresh
     )
@@ -424,23 +453,39 @@ export async function uploadProfilePhoto(
   blob: Blob,
   extension = "jpg"
 ) {
-  const path = `${userId}/avatar.${extension}`;
+  const { data: currentProfile, error: profileReadError } = await supabase
+    .from("profiles")
+    .select("avatar_path")
+    .eq("id", userId)
+    .maybeSingle();
+  if (profileReadError) throw profileReadError;
 
+  // A unique filename prevents browsers/CDNs from retaining an older avatar.
+  const path = `${userId}/avatar-${Date.now()}.${extension}`;
   const { error } = await supabase.storage
     .from("profile-photos")
     .upload(path, blob, {
-      upsert: true,
+      upsert: false,
       contentType: blob.type,
+      cacheControl: "0",
     });
-
   if (error) throw error;
 
   const { error: updateError } = await supabase
     .from("profiles")
-    .update({ avatar_path: path })
+    .update({ avatar_path: path, updated_at: new Date().toISOString() })
     .eq("id", userId);
 
-  if (updateError) throw updateError;
+  if (updateError) {
+    await supabase.storage.from("profile-photos").remove([path]);
+    throw updateError;
+  }
+
+  const previousPath = currentProfile?.avatar_path;
+  if (previousPath && previousPath !== path && previousPath.startsWith(`${userId}/`)) {
+    // Removing an old avatar is best-effort; it must not undo the successful upload.
+    await supabase.storage.from("profile-photos").remove([previousPath]);
+  }
   return path;
 }
 
@@ -454,4 +499,21 @@ export async function updateProfile(
     .eq("id", userId);
 
   if (error) throw error;
+}
+
+
+export async function deleteOwnAccount(confirmation: string) {
+  const { data, error } = await supabase.functions.invoke<{ success?: boolean; error?: string }>(
+    "delete-account",
+    { body: { confirmation } }
+  );
+
+  if (error) throw error;
+  if (!data?.success) {
+    throw new Error(data?.error || "The account could not be deleted.");
+  }
+
+  // The Edge Function deletes the auth user. Clear this device's local session.
+  const { error: signOutError } = await supabase.auth.signOut({ scope: "local" });
+  if (signOutError) throw signOutError;
 }
