@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { Link } from "react-router";
 import { Avatar, Eyebrow, PillButton, StatusDot } from "../components/ui";
+import { ProfilePhotoCropper } from "../components/ProfilePhotoCropper";
 import { chooseProfilePhoto } from "../lib/platform/media";
 import { useAuth } from "../contexts/AuthContext";
 import { useLocationSharing } from "../hooks/useLocationSharing";
@@ -37,6 +38,7 @@ export function Identity() {
   const location = useLocationSharing();
   const [notifications, setNotifications] = useState(false);
   const [photo, setPhoto] = useState(user?.user_metadata?.avatar_url || "");
+  const [photoSource, setPhotoSource] = useState<string | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -63,26 +65,30 @@ export function Identity() {
     setError(null);
     try {
       const selected = await chooseProfilePhoto();
-      if (!selected) return;
+      if (selected) setPhotoSource(selected);
+    } catch (reason) {
+      const message = reason instanceof Error ? reason.message : "Could not open the photo picker.";
+      if (!/cancel|cancelled|canceled/i.test(message)) setError(message);
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
 
-      // Capacitor's webPath is readable by the WebView and works as an image
-      // source; fetch it here to upload the selected image bytes to Supabase.
-      const response = await fetch(selected);
-      if (!response.ok) throw new Error("The selected photo could not be read. Please choose another image.");
-      const blob = await response.blob();
-      if (!blob.size) throw new Error("The selected image is empty. Please choose another image.");
-
-      const extension = blob.type.includes("png") ? "png" : "jpg";
-      const path = await uploadProfilePhoto(user.id, blob, extension);
+  async function saveCroppedPhoto(blob: Blob) {
+    if (!user || photoBusy) return;
+    setPhotoBusy(true);
+    setError(null);
+    try {
+      const path = await uploadProfilePhoto(user.id, blob, "jpg");
       const signedUrl = await getProfilePhotoUrl(path);
       if (!signedUrl) {
-        throw new Error("The photo was uploaded, but JICOPS could not create a crew-visible photo link. Apply the profile-photo Storage migration in Supabase.");
+        throw new Error("The photo uploaded, but JICOPS could not create its crew-visible link. Check the profile-photo Storage policies in Supabase.");
       }
       setPhoto(signedUrl);
+      setPhotoSource(null);
     } catch (reason) {
-      const message = reason instanceof Error ? reason.message : "Profile photo upload failed.";
-      // Closing the native picker is not an upload failure.
-      if (!/cancel|cancelled|canceled/i.test(message)) setError(message);
+      setError(reason instanceof Error ? reason.message : "Profile photo upload failed.");
+      throw reason;
     } finally {
       setPhotoBusy(false);
     }
@@ -106,7 +112,6 @@ export function Identity() {
     setDeleteError(null);
     try {
       await deleteOwnAccount(DELETE_PHRASE);
-      // deleteOwnAccount clears the local Supabase session after server deletion.
     } catch (reason) {
       setDeleteError(reason instanceof Error ? reason.message : "Account deletion failed.");
       setDeleteBusy(false);
@@ -139,7 +144,7 @@ export function Identity() {
               <p>{user?.phone || user?.email}</p>
             </div>
             <PillButton variant="outline" onClick={() => void updatePhoto()} disabled={photoBusy}>
-              {photoBusy ? "Uploading…" : "Change photo"}
+              {photoBusy ? "Opening…" : photo ? "Change photo" : "Add photo"}
             </PillButton>
           </div>
           <div className="bio">
@@ -201,6 +206,15 @@ export function Identity() {
           </button>
         </section>
       </div>
+
+      {photoSource && (
+        <ProfilePhotoCropper
+          src={photoSource}
+          busy={photoBusy}
+          onCancel={() => setPhotoSource(null)}
+          onApply={saveCroppedPhoto}
+        />
+      )}
 
       {deleteOpen && (
         <div className="jicops-dialog-backdrop" role="presentation">
