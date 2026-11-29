@@ -1,17 +1,15 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
+  CalendarPlus,
   Crosshair,
-  ExternalLink,
-  Info,
   LocateFixed,
-  MapPin,
   Navigation,
   Phone,
-  Share2,
   UserRound,
   X,
 } from "lucide-react";
+import { useNavigate } from "react-router";
 import type { Member } from "../types";
 import { Avatar, PillButton, StatusDot } from "./ui";
 import "../styles/member-sheet-tracking.css";
@@ -29,17 +27,14 @@ function getPhoneHref(phone: string) {
 }
 
 async function inviteToMeetUp(member: Member) {
-  const hasCoordinates =
-    member.latitude != null && member.longitude != null;
+  const hasCoordinates = member.latitude != null && member.longitude != null;
   const mapLink = hasCoordinates
     ? `https://www.google.com/maps/search/?api=1&query=${member.latitude},${member.longitude}`
     : "";
   const message = [
     `Hey ${member.name}, let's meet up!`,
-    "Sending this through JICOPS.",
-    hasCoordinates
-      ? `Your latest shared location: ${mapLink}`
-      : "Share your live location in JICOPS so we can find each other.",
+    "Let's coordinate through JICOPS.",
+    mapLink ? `Here is your latest shared location: ${mapLink}` : "Open JICOPS and share your location so we can find each other.",
   ].join("\n");
 
   if (typeof navigator.share === "function") {
@@ -52,13 +47,12 @@ async function inviteToMeetUp(member: Member) {
       return;
     } catch (reason) {
       if (reason instanceof Error && reason.name === "AbortError") return;
-      // Continue to WhatsApp when the native share sheet is unavailable.
     }
   }
 
-  const whatsappPhone = member.phone.replace(/\D/g, "");
-  const whatsappUrl = whatsappPhone
-    ? `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(message)}`
+  const phone = member.phone.replace(/\D/g, "");
+  const whatsappUrl = phone
+    ? `https://wa.me/${phone}?text=${encodeURIComponent(message)}`
     : `https://wa.me/?text=${encodeURIComponent(message)}`;
   window.open(whatsappUrl, "_blank", "noopener,noreferrer");
 }
@@ -69,18 +63,33 @@ export function MemberSheet({
   onTarget,
   isFocused = false,
 }: MemberSheetProps) {
-  const [profileExpanded, setProfileExpanded] = useState(false);
+  const navigate = useNavigate();
+  const [meetupBusy, setMeetupBusy] = useState(false);
 
   useEffect(() => {
-    setProfileExpanded(false);
+    setMeetupBusy(false);
   }, [member?.profileId, member?.id]);
 
   const phoneHref = member ? getPhoneHref(member.phone) : "";
-  const hasCoordinates =
-    member?.latitude != null && member?.longitude != null;
+  const hasCoordinates = member?.latitude != null && member?.longitude != null;
   const canFocus = Boolean(
     onTarget && member && member.sharing !== "paused" && hasCoordinates
   );
+
+  async function handleMeetUp() {
+    if (!member || meetupBusy) return;
+    setMeetupBusy(true);
+    try {
+      await inviteToMeetUp(member);
+    } finally {
+      setMeetupBusy(false);
+    }
+  }
+
+  function openPublicProfile() {
+    if (!member?.profileId) return;
+    navigate(`/app/crew/${encodeURIComponent(member.profileId)}`);
+  }
 
   return (
     <AnimatePresence>
@@ -93,31 +102,18 @@ export function MemberSheet({
           transition={{ duration: 0.2, ease: "easeOut" }}
           aria-label={`${member.name} crew details`}
         >
-          <button
-            className="sheet-close"
-            onClick={onClose}
-            aria-label="Close member details"
-          >
+          <button className="sheet-close" onClick={onClose} aria-label="Close member details">
             <X size={18} />
           </button>
 
           <div className="member-head">
-            <Avatar
-              initials={member.initials}
-              photo={member.photo}
-              size="lg"
-              active={member.sharing === "live"}
-            />
+            <Avatar initials={member.initials} photo={member.photo} size="lg" active={member.sharing === "live"} />
             <div className="member-heading-copy">
               <span className="member-number">Crew member</span>
               <h2>{member.name}</h2>
               <span className={`sharing-label ${member.sharing}`}>
                 <StatusDot state={member.sharing} />
-                {member.sharing === "live"
-                  ? "Location sharing active"
-                  : member.sharing === "stale"
-                    ? "Location stale"
-                    : "Location not shared"}
+                {member.sharing === "live" ? "Location sharing active" : member.sharing === "stale" ? "Location stale" : "Location not shared"}
               </span>
             </div>
           </div>
@@ -141,14 +137,8 @@ export function MemberSheet({
                 type="button"
                 onClick={() => onTarget(member)}
                 disabled={!isFocused && !canFocus}
-                aria-label={isFocused ? "Stop live focus" : "Focus on this crew member"}
-                title={
-                  isFocused
-                    ? "Stop live focus"
-                    : canFocus
-                      ? "Show a live route to this member"
-                      : "This member has not shared a usable location"
-                }
+                aria-label={isFocused ? "Stop live focus" : `Focus on ${member.name}`}
+                title={isFocused ? "Stop live focus" : canFocus ? "Show an in-app walking route" : "This member has not shared a usable location"}
               >
                 {isFocused ? <Crosshair /> : <LocateFixed />}
                 <span>{isFocused ? "Stop focus" : "Focus"}</span>
@@ -173,14 +163,9 @@ export function MemberSheet({
                 <span>Call</span>
               </a>
             ) : (
-              <button
-                type="button"
-                disabled
-                aria-label="Phone number is private"
-                title="This member has not made their phone number visible to the crew"
-              >
+              <button type="button" disabled aria-label="Contact number not added" title="This member needs to add a contact number in My Identity">
                 <Phone />
-                <span>Call · private</span>
+                <span>Call unavailable</span>
               </button>
             )}
           </div>
@@ -190,84 +175,24 @@ export function MemberSheet({
               <span className="member-focus-pulse" />
               <div>
                 <b>Live focus is active</b>
-                <small>
-                  JICOPS is refreshing the walking pathway from your GPS and
-                  this member's latest shared location.
-                </small>
+                <small>The route keeps running even when this panel is closed. Stop Focus to end GPS tracking and remove the route.</small>
               </div>
             </div>
           )}
 
           <div className="member-footer">
-            <PillButton
-              variant="outline"
-              onClick={() => setProfileExpanded((current) => !current)}
-              aria-expanded={profileExpanded}
-            >
-              <UserRound size={15} />
-              {profileExpanded ? "Hide full profile" : "View full profile"}
+            <PillButton variant="outline" onClick={openPublicProfile} disabled={!member.profileId}>
+              <UserRound size={15} /> View public profile
             </PillButton>
-
             <button
               type="button"
               className="text-link member-meetup-button"
-              onClick={() => void inviteToMeetUp(member)}
+              onClick={() => void handleMeetUp()}
+              disabled={meetupBusy}
             >
-              <Share2 size={15} /> Meet up <ExternalLink size={14} />
+              <CalendarPlus size={15} /> Meet up
             </button>
           </div>
-
-          {profileExpanded && (
-            <section className="member-profile-details" aria-label="Full crew profile">
-              <div className="member-profile-details-title">
-                <Info size={15} />
-                <span>Member profile</span>
-              </div>
-              <div className="member-profile-row">
-                <span>Role</span>
-                <b>{member.role || "Crew member"}</b>
-              </div>
-              <div className="member-profile-row">
-                <span>College / department</span>
-                <b>{member.college || "Not provided"}</b>
-              </div>
-              <div className="member-profile-row">
-                <span>Location signal</span>
-                <b>{member.sharing === "live" ? "Live" : member.sharing === "stale" ? "Last known location" : "Not sharing"}</b>
-              </div>
-              <div className="member-profile-row">
-                <span>Last signal</span>
-                <b>{member.lastSeen || "Unavailable"}</b>
-              </div>
-              {member.bio?.trim() && (
-                <div className="member-profile-bio">
-                  <span>About</span>
-                  <p>{member.bio}</p>
-                </div>
-              )}
-              {phoneHref && (
-                <div className="member-profile-row">
-                  <span>Contact</span>
-                  <a href={phoneHref}>
-                    <Phone size={13} /> {member.phone}
-                  </a>
-                </div>
-              )}
-              {hasCoordinates && (
-                <div className="member-profile-row">
-                  <span>Shared coordinates</span>
-                  <b>
-                    {member.latitude!.toFixed(5)}, {member.longitude!.toFixed(5)}
-                  </b>
-                </div>
-              )}
-              <p className="member-profile-privacy">
-                <MapPin size={12} /> Location is shown only while this member
-                has sharing enabled. Phone details appear only when the member
-                allows contact visibility.
-              </p>
-            </section>
-          )}
         </motion.aside>
       )}
     </AnimatePresence>
