@@ -3,7 +3,6 @@ import {
   Crosshair,
   LocateFixed,
   Minus,
-  Navigation,
   Plus,
   RefreshCw,
   Route as RouteIcon,
@@ -26,6 +25,7 @@ type Props = {
   onSelect?: (member: Member) => void;
   routeActive?: boolean;
   followTarget?: Member | null;
+  onStopFocus?: () => void;
   compact?: boolean;
 };
 
@@ -157,12 +157,12 @@ function escapeHtml(value: string) {
 function createMemberIcon(L: any, member: Member, selected: boolean) {
   const initials = escapeHtml(member.initials || "JC");
   const photo = member.photo
-    ? `<img src="${escapeHtml(member.photo)}" alt="" onerror="this.remove();this.parentElement.textContent='${initials}'" />`
-    : `<span>${initials}</span>`;
+    ? `<img src="${escapeHtml(member.photo)}" alt="" onerror="this.style.display='none'" />`
+    : "";
 
   return L.divIcon({
     className: "jic-leaflet-icon",
-    html: `<div class="jic-map-pin ${member.sharing} ${selected ? "selected" : ""}">${photo}</div>`,
+    html: `<div class="jic-map-pin ${member.sharing} ${selected ? "selected" : ""}"><span>${initials}</span>${photo}</div>`,
     iconSize: [44, 44],
     iconAnchor: [22, 22],
   });
@@ -217,6 +217,7 @@ export function MapCanvas({
   onSelect,
   routeActive = false,
   followTarget = null,
+  onStopFocus,
   compact = false,
 }: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -227,6 +228,7 @@ export function MapCanvas({
   const selectHandlerRef = useRef(onSelect);
   const initialFitDone = useRef(false);
   const followBoundsFittedRef = useRef(false);
+  const routeBoundsFittedRef = useRef(false);
   const routeTimerRef = useRef<number | null>(null);
   const routeAbortRef = useRef<AbortController | null>(null);
   const latestRouteRequestRef = useRef<RouteRequest | null>(null);
@@ -431,6 +433,7 @@ export function MapCanvas({
     const targetKey = followTargetKey;
 
     followBoundsFittedRef.current = false;
+    routeBoundsFittedRef.current = false;
     routeAbortRef.current?.abort();
     routeAbortRef.current = null;
     if (routeTimerRef.current !== null) {
@@ -537,7 +540,14 @@ export function MapCanvas({
   // implementation is deliberately slower and keeps only one pending request.
   useEffect(() => {
     if (!mapReady || !followTarget || !ownCoordinates) return;
-    if (followTarget.latitude == null || followTarget.longitude == null) return;
+    if (followTarget.latitude == null || followTarget.longitude == null) {
+      routeLayerRef.current?.clearLayers();
+      setRouteDistance(null);
+      setRouteDuration(null);
+      setRouteStatus("error");
+      setRouteMessage(`${followTarget.name} has paused location sharing. The route is unavailable.`);
+      return;
+    }
 
     const destination: Coordinates = [followTarget.latitude, followTarget.longitude];
     const origin: Coordinates = ownCoordinates;
@@ -594,7 +604,7 @@ export function MapCanvas({
           `${request.origin[1]},${request.origin[0]}`,
           `${request.destination[1]},${request.destination[0]}`,
         ].join(";");
-        const url = `${routerBase.replace(/\/$/, "")}/${coordinates}?overview=full&geometries=geojson&alternatives=false&steps=false`;
+        const url = `${routerBase.replace(/\/$/, "")}/${coordinates}?overview=full&geometries=geojson&alternatives=3&steps=false`;
         const response = await fetch(url, { signal: controller.signal });
         if (!response.ok) {
           throw new Error(`Route service returned HTTP ${response.status}.`);
@@ -608,7 +618,14 @@ export function MapCanvas({
             geometry?: { coordinates?: Array<[number, number]> };
           }>;
         };
-        const route = payload.routes?.[0];
+        // OSRM's default route is generally time-weighted. Ask for up to three alternate
+        // foot routes and choose the shortest distance returned by the router.
+        const route = [...(payload.routes ?? [])]
+          .filter((candidate) =>
+            Number.isFinite(candidate.distance) &&
+            (candidate.geometry?.coordinates?.length ?? 0) >= 2
+          )
+          .sort((a, b) => a.distance - b.distance)[0];
         const coordinatesList = route?.geometry?.coordinates;
 
         if (
@@ -647,12 +664,16 @@ export function MapCanvas({
         setRouteStatus("ready");
         setRouteMessage("© OpenStreetMap contributors · Routing by FOSSGIS / OSRM. GPS coordinates are sent to the routing service.");
 
-        if (!followBoundsFittedRef.current) {
-          map.fitBounds(L.latLngBounds(points).pad(0.16), {
+        const routeBounds = L.latLngBounds(points);
+        if (!routeBoundsFittedRef.current) {
+          map.fitBounds(routeBounds.pad(0.16), {
             maxZoom: 16,
             animate: true,
           });
-          followBoundsFittedRef.current = true;
+          routeBoundsFittedRef.current = true;
+        } else {
+          // Keep the updated route centred without repeatedly zooming in/out.
+          map.panTo(routeBounds.getCenter(), { animate: true, duration: 0.35 });
         }
       } catch (reason) {
         if (latestRouteRequestRef.current !== request) return;
@@ -708,6 +729,7 @@ export function MapCanvas({
       ownMarkerRef.current = null;
     }
     followBoundsFittedRef.current = false;
+    routeBoundsFittedRef.current = false;
     setRouteStatus("idle");
     setRouteDistance(null);
     setRouteDuration(null);
@@ -827,6 +849,16 @@ export function MapCanvas({
             </small>
           </span>
           {routeStatus === "routing" && <RefreshCw size={14} className="spin" />}
+          {onStopFocus && (
+            <button
+              type="button"
+              className="follow-route-stop"
+              onClick={onStopFocus}
+              aria-label="Stop live focus"
+            >
+              Stop
+            </button>
+          )}
         </div>
       )}
 
@@ -854,9 +886,6 @@ export function MapCanvas({
         <div className="map-tools">
           <button onClick={fitCrew}>
             <Crosshair size={16} /> Fit crew
-          </button>
-          <button onClick={() => void locateMe()} disabled={locating}>
-            <Navigation size={16} /> Locate me
           </button>
         </div>
       )}
