@@ -21,6 +21,23 @@ export type AppNotification = {
   created_at: string;
 };
 
+
+type LocationRow = {
+  profile_id: string;
+  latitude: number | null;
+  longitude: number | null;
+  accuracy_m: number | null;
+  sharing_enabled: boolean;
+  captured_at: string | null;
+  updated_at: string | null;
+};
+
+type ActivityRow = {
+  profile_id: string;
+  activity_type: string;
+  detail: string | null;
+};
+
 type CrewRow = {
   profile_id: string;
   member_number: number | null;
@@ -36,15 +53,26 @@ type CrewRow = {
   } | null;
 };
 
-function avatarUrl(path: string | null) {
-  if (!path) {
-    return Promise.resolve("");
-  }
+async function avatarUrl(path: string | null): Promise<string> {
+  if (!path) return "";
 
-  return supabase.storage
-    .from("profile-photos")
-    .createSignedUrl(path, 3600)
-    .then(({ data }) => data?.signedUrl ?? "");
+  try {
+    // Photos live in a private bucket. The SQL migration in this patch grants
+    // active group members read access before Supabase creates this signed URL.
+    const { data, error } = await supabase.storage
+      .from("profile-photos")
+      .createSignedUrl(path, 60 * 60 * 24);
+
+    if (error) {
+      console.warn("JICOPS could not create a profile-photo URL:", error.message);
+      return "";
+    }
+
+    return data?.signedUrl ?? "";
+  } catch (reason) {
+    console.warn("JICOPS profile-photo URL request failed:", reason);
+    return "";
+  }
 }
 
 export async function getMembership(userId: string) {
@@ -60,7 +88,6 @@ export async function getMembership(userId: string) {
   return data as Membership | null;
 }
 
-
 export async function listCrew(groupId: string): Promise<Member[]> {
   const [{ data: rows, error }, { data: locations }, { data: activities }] =
     await Promise.all([
@@ -72,56 +99,51 @@ export async function listCrew(groupId: string): Promise<Member[]> {
         .eq("group_id", groupId)
         .eq("status", "active")
         .order("member_number"),
-
       supabase.from("locations").select("*").eq("group_id", groupId),
-
       supabase.from("activities").select("*").eq("group_id", groupId),
     ]);
 
   if (error) throw error;
 
   const crew = (rows ?? []) as unknown as CrewRow[];
-
-  const loc = new Map(
-    (locations ?? []).map((item) => [item.profile_id, item])
+  const locationRows = (locations ?? []) as LocationRow[];
+  const activityRows = (activities ?? []) as ActivityRow[];
+  const locationByProfile = new Map<string, LocationRow>(
+    locationRows.map((item) => [item.profile_id, item])
+  );
+  const activityByProfile = new Map<string, ActivityRow>(
+    activityRows.map((item) => [item.profile_id, item])
   );
 
-  const activity = new Map(
-    (activities ?? []).map((item) => [item.profile_id, item])
-  );
-
-  const liveLocations = (locations ?? []).filter(
+  const liveLocations = locationRows.filter(
     (item) =>
       item.sharing_enabled &&
       item.latitude != null &&
       item.longitude != null
   );
 
+  // Keep the existing fallback bounds used by the crew-directory mini map.
   const minLat = Math.min(
-    ...liveLocations.map((item) => item.latitude),
+    ...liveLocations.map((item: LocationRow) => item.latitude ?? 19.11),
     19.11
   );
-
   const maxLat = Math.max(
-    ...liveLocations.map((item) => item.latitude),
+    ...liveLocations.map((item: LocationRow) => item.latitude ?? 19.11),
     19.14
   );
-
   const minLng = Math.min(
-    ...liveLocations.map((item) => item.longitude),
+    ...liveLocations.map((item: LocationRow) => item.longitude ?? 72.89),
     72.89
   );
-
   const maxLng = Math.max(
-    ...liveLocations.map((item) => item.longitude),
+    ...liveLocations.map((item: LocationRow) => item.longitude ?? 72.89),
     72.93
   );
 
   return Promise.all(
     crew.map(async (row, index) => {
       const profile = row.profiles;
-      const position = loc.get(row.profile_id);
-
+      const position = locationByProfile.get(row.profile_id);
       const signalAge = position?.captured_at
         ? Date.now() - new Date(position.captured_at).getTime()
         : Infinity;
@@ -138,42 +160,52 @@ export async function listCrew(groupId: string): Promise<Member[]> {
         position.longitude != null
       );
 
-      const currentActivity = activity.get(row.profile_id);
+      const currentActivity = activityByProfile.get(row.profile_id);
       const name = profile?.full_name || `Crew Member ${index + 1}`;
+      const photo = await avatarUrl(profile?.avatar_path ?? null);
 
       return {
         id: row.member_number || index + 1,
         profileId: row.profile_id,
         name,
-        initials: name
-          .split(" ")
-          .map((part) => part[0])
-          .join("")
-          .slice(0, 2),
+        initials:
+          name
+            .split(" ")
+            .map((part) => part[0])
+            .join("")
+            .slice(0, 2) || "JC",
         role: row.role,
         college:
           [profile?.college, profile?.department]
             .filter(Boolean)
             .join(" · ") || "JIC",
+        bio: profile?.bio || "",
         activity: currentActivity?.activity_type || "No active signal",
         activityDetail:
           currentActivity?.detail || "Quiet in the neighbourhood",
         sharing,
-        lastSeen: canShowLocation && position?.captured_at
-          ? new Date(position.captured_at).toLocaleTimeString([], {
-             hour: "2-digit",
-             minute: "2-digit",
-           })
-        : "Not sharing",
+        lastSeen:
+          canShowLocation && position?.captured_at
+            ? new Date(position.captured_at).toLocaleTimeString([], {
+                hour: "2-digit",
+                minute: "2-digit",
+              })
+            : "Not sharing",
         distance: "—",
         phone: profile?.contact_visible ? profile.phone || "" : "",
-        photo: (await avatarUrl(profile?.avatar_path || null)) || "",
-        latitude: canShowLocation ? position!.latitude : undefined,
-        longitude: canShowLocation ? position!.longitude : undefined,
-        accuracyM: canShowLocation ? position!.accuracy_m ?? undefined : undefined,
+        photo,
+        latitude: canShowLocation ? position!.latitude ?? undefined : undefined,
+        longitude: canShowLocation ? position!.longitude ?? undefined : undefined,
+        accuracyM: canShowLocation
+          ? position!.accuracy_m ?? undefined
+          : undefined,
         locationSource: canShowLocation ? "cloud" : "none",
-        capturedAt: canShowLocation ? position!.captured_at ?? undefined : undefined,
-        receivedAt: canShowLocation ? position!.updated_at ?? undefined : undefined,
+        capturedAt: canShowLocation
+          ? position!.captured_at ?? undefined
+          : undefined,
+        receivedAt: canShowLocation
+          ? position!.updated_at ?? undefined
+          : undefined,
         x:
           position?.longitude == null
             ? 10 + ((index * 23) % 80)
@@ -188,7 +220,7 @@ export async function listCrew(groupId: string): Promise<Member[]> {
               ((position.latitude - minLat) /
                 Math.max(maxLat - minLat, 0.001)) *
                 76,
-      };
+      } satisfies Member;
     })
   );
 }
@@ -306,9 +338,7 @@ export async function updateActivity(
 export async function listNotifications(userId: string) {
   const { data, error } = await supabase
     .from("notifications")
-    .select(
-      "id,type,title,message,related_record_id,read_at,created_at"
-    )
+    .select("id,type,title,message,related_record_id,read_at,created_at")
     .eq("recipient_id", userId)
     .order("created_at", { ascending: false })
     .limit(50);
@@ -317,8 +347,8 @@ export async function listNotifications(userId: string) {
   return data as AppNotification[];
 }
 
-// FIX: Configure the listener before subscribing.
-// Each mounted listener receives a unique channel topic.
+// Configure the listener before subscribing; each mounted listener receives
+// a unique channel topic to prevent collisions between screens.
 export function subscribeToNotifications(
   userId: string,
   onInsert: (notification: AppNotification) => void
@@ -335,7 +365,7 @@ export function subscribeToNotifications(
       table: "notifications",
       filter: `recipient_id=eq.${userId}`,
     },
-    (payload) => onInsert(payload.new as AppNotification)
+    (payload: any) => onInsert(payload.new as AppNotification)
   );
 
   return channel.subscribe();
@@ -425,4 +455,3 @@ export async function updateProfile(
 
   if (error) throw error;
 }
-
