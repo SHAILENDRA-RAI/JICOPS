@@ -177,7 +177,7 @@ export function Registration() {
             <p>Your JICOPS account is registered. Mission Control must approve your membership before the private crew dashboard becomes available.</p>
             <div style={{ marginTop: 20, padding: 16, border: "1px solid #34343c", borderRadius: 14, background: "#0b0b0f" }}>
               <b style={{ display: "block", fontSize: 12 }}>{profile?.full_name || user?.user_metadata?.full_name || user?.email || "New member"}</b>
-              <span style={{ display: "block", marginTop: 6, color: "#a6a6b0", fontSize: 9 }}>{user?.email || user?.phone}</span>
+              <span style={{ display: "block", marginTop: 6, color: "#a6a6b0", fontSize: 9 }}>{user?.email || "Verified account"}</span>
               <span style={{ display: "block", marginTop: 10, color: "#f3b36b", fontSize: 8, textTransform: "uppercase", letterSpacing: ".1em" }}>Registration submitted · Approval pending</span>
             </div>
             {error && <div className="auth-error">{error}</div>}
