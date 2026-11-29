@@ -6,6 +6,7 @@ import { chooseProfilePhoto } from "../lib/platform/media";
 import { useAuth } from "../contexts/AuthContext";
 import { useLocationSharing } from "../hooks/useLocationSharing";
 import { updateProfile, uploadProfilePhoto } from "../lib/supabase/api";
+import { ProfileEditor } from "../components/ProfileEditor";
 import { disablePush, enablePush } from "../lib/supabase/push";
 function Toggle({ value, onChange }: { value: boolean; onChange: () => void }) { return <button className={`toggle ${value ? "on" : ""}`} onClick={onChange}><span /></button>; }
 
@@ -35,7 +36,7 @@ export function Identity() {
     catch (reason) { setError(reason instanceof Error ? reason.message : "Push setting could not be saved."); }
   }
   const displayName = user?.user_metadata?.full_name || user?.phone || user?.email || "Crew member";
-  return <div className="page identity-page"><header className="page-heading"><div><Eyebrow>My identity</Eyebrow><h1>your signal.<br /><em>your rules.</em></h1><p>Control exactly how you appear to the crew.</p></div></header>
+  return <div className="page identity-page"><header className="page-heading"><div><Eyebrow>My identity</Eyebrow><h1>your signal.<br /><em>your rules.</em></h1><p>Control exactly how you appear to the crew.</p></div></header><ProfileEditor />
     {error && <div className="auth-error identity-error">{error}</div>}
     <div className="identity-grid"><section className="identity-card"><div className="identity-hero"><div className="profile-orb" /><Avatar initials={displayName.slice(0, 2).toUpperCase()} photo={photo} size="lg" active /><div><span>Authorised crew identity</span><h2>{displayName}</h2><p>{user?.phone || user?.email}</p></div><PillButton variant="outline" onClick={updatePhoto}>Change photo</PillButton></div><div className="bio"><span>Current signal</span><h3>{location.sharing ? "Signal enabled" : "Off the radar"}</h3><p>{location.sharing ? `${location.background ? "Native background" : "Foreground"} location sharing is active.` : "Enable your signal when you want the crew to locate you."}</p></div><div className="identity-stats"><div><b>12</b><span>Check-ins</span></div><div><b>04</b><span>Side quests</span></div><div><b>03</b><span>Hero badges</span></div></div></section>
       <section className={`signal-card ${location.sharing ? "active" : "paused"}`}><div className="signal-visual"><span /><Radio /></div><div><Eyebrow>Location signal</Eyebrow><h2>{location.sharing ? "Your signal is enabled." : "You are off the radar."}</h2><p>{location.error || (location.sharing ? `Visible to authorised members when a fresh update is available. Accuracy ${location.signal ? `${Math.round(location.signal.accuracyM)} m` : "pending"}.` : "Your old coordinates are not presented as live.")}</p><div className="signal-meta"><span><StatusDot state={location.sharing ? "live" : "paused"} /> {location.busy ? "Requesting permission" : location.sharing ? location.background ? `Background · ${location.nativeState}` : "Foreground tracking active" : "Sharing stopped"}</span><Toggle value={location.sharing} onChange={() => void (location.sharing ? location.stop() : location.start())} /></div></div></section>
