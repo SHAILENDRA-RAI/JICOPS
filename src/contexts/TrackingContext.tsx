@@ -2,7 +2,12 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useAuth } from "./AuthContext";
 import { useOffline } from "./OfflineContext";
 import { initializeOfflineStore, offlineStore } from "../lib/offline/store";
-import { requestForegroundLocationPermission, watchForegroundLocation, type LocationSignal } from "../lib/platform/location";
+import {
+  getCurrentLocation,
+  requestForegroundLocationPermission,
+  watchForegroundLocation,
+  type LocationSignal,
+} from "../lib/platform/location";
 import { getNativeCapabilities, jicopsNative, type NativeTrackingState, type TrackingProfile } from "../lib/platform/jicops-native";
 
 const MIN_DISTANCE_M = 20;
@@ -98,6 +103,8 @@ export function TrackingProvider({ children }: PropsWithChildren) {
       const permission = await requestForegroundLocationPermission();
       const granted = typeof permission === "string" ? permission === "granted" : permission.location === "granted" || permission.coarseLocation === "granted";
       if (!granted) throw new Error("Location permission was not granted.");
+      const initialSignal = await getCurrentLocation();
+      await queueSignal(initialSignal);
       await initializeOfflineStore();
       await offlineStore.setMeta("locationSharing", "true");
       await offlineStore.setMeta("backgroundTracking", "false");
