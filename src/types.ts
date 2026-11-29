@@ -9,6 +9,11 @@ export type Member = {
   role: string;
   college: string;
   bio?: string;
+  email?: string;
+  instagramUrl?: string;
+  linkedinUrl?: string;
+  githubUrl?: string;
+  portfolioUrl?: string;
   activity: string;
   activityDetail: string;
   sharing: SharingState;
