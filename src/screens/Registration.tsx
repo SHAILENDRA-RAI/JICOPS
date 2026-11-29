@@ -143,7 +143,7 @@ export function Registration() {
             <h1 style={{ textAlign: "left" }}>complete your<br /><em>identity.</em></h1>
             <p>Tell the crew who you are. You can save the details now or skip and finish your profile later.</p>
             <div style={{ marginTop: 18, color: "#a6a6b0", fontSize: 10, lineHeight: 1.8 }}>
-              <div>Account: <b style={{ color: "#fff" }}>{user?.email || user?.phone || "Verified account"}</b></div>
+              <div>Account: <b style={{ color: "#fff" }}>{user?.email || "Verified account"}</b></div>
               <div>Membership: <b style={{ color: "#f3b36b" }}>Awaiting admin approval</b></div>
             </div>
             <form onSubmit={(event) => void completeProfile(event)}>
@@ -176,7 +176,7 @@ export function Registration() {
             <h1 style={{ textAlign: "left" }}>awaiting<br /><em>clearance.</em></h1>
             <p>Your JICOPS account is registered. Mission Control must approve your membership before the private crew dashboard becomes available.</p>
             <div style={{ marginTop: 20, padding: 16, border: "1px solid #34343c", borderRadius: 14, background: "#0b0b0f" }}>
-              <b style={{ display: "block", fontSize: 12 }}>{profile?.full_name || user?.user_metadata?.full_name || user?.email || user?.phone || "New member"}</b>
+              <b style={{ display: "block", fontSize: 12 }}>{profile?.full_name || user?.user_metadata?.full_name || user?.email || "New member"}</b>
               <span style={{ display: "block", marginTop: 6, color: "#a6a6b0", fontSize: 9 }}>{user?.email || user?.phone}</span>
               <span style={{ display: "block", marginTop: 10, color: "#f3b36b", fontSize: 8, textTransform: "uppercase", letterSpacing: ".1em" }}>Registration submitted · Approval pending</span>
             </div>
