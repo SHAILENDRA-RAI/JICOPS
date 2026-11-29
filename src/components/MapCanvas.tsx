@@ -23,74 +23,123 @@ type Coordinates = [number, number];
 let leafletPromise: Promise<any> | null = null;
 
 function loadLeaflet(): Promise<any> {
-  if ((window as any).L) {
-    return Promise.resolve((window as any).L);
+  const currentLeaflet = (window as any).L;
+
+  if (currentLeaflet?.markerClusterGroup) {
+    return Promise.resolve(currentLeaflet);
   }
 
   if (leafletPromise) return leafletPromise;
 
-  leafletPromise = new Promise((resolve, reject) => {
-    const cssId = "jicops-leaflet-css";
-    const scriptId = "jicops-leaflet-script";
+  function addStyles(id: string, href: string) {
+    if (document.getElementById(id)) return;
 
-    if (!document.getElementById(cssId)) {
-      const link = document.createElement("link");
-      link.id = cssId;
-      link.rel = "stylesheet";
-      link.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
-      document.head.appendChild(link);
-    }
+    const link = document.createElement("link");
+    link.id = id;
+    link.rel = "stylesheet";
+    link.href = href;
+    document.head.appendChild(link);
+  }
 
-    const clusterStyles = [
-      "https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css",
-      "https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css",
-    ];
+  function loadScript(
+    id: string,
+    src: string,
+    ready: () => boolean
+  ): Promise<void> {
+    if (ready()) return Promise.resolve();
 
-    clusterStyles.forEach((href) => {
-      if (!document.querySelector(`link[href="${href}"]`)) {
-        const link = document.createElement("link");
-        link.rel = "stylesheet";
-        link.href = href;
-        document.head.appendChild(link);
+    return new Promise((resolve, reject) => {
+      let script = document.getElementById(id) as HTMLScriptElement | null;
+
+      if (script) {
+        if (script.dataset.loaded === "true") {
+          ready()
+            ? resolve()
+            : reject(new Error("Map script did not initialise."));
+          return;
+        }
+
+        script.addEventListener("load", () => resolve(), { once: true });
+        script.addEventListener(
+          "error",
+          () => reject(new Error("Map script could not load.")),
+          { once: true }
+        );
+        return;
       }
+
+      script = document.createElement("script");
+      script.id = id;
+      script.src = src;
+      script.async = true;
+
+      script.addEventListener(
+        "load",
+        () => {
+          script!.dataset.loaded = "true";
+          resolve();
+        },
+        { once: true }
+      );
+
+      script.addEventListener(
+        "error",
+        () => {
+          script!.remove();
+          reject(new Error("Map library could not load."));
+        },
+        { once: true }
+      );
+
+      document.body.appendChild(script);
     });
+  }
 
-    const clusterScript = document.createElement("script");
-    clusterScript.src =
-      "https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js";
-    clusterScript.async = true;
+  leafletPromise = (async () => {
+    addStyles(
+      "jicops-leaflet-css",
+      "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    );
 
-    clusterScript.onload = () => resolve((window as any).L);
+    // 1. Load Leaflet first.
+    await loadScript(
+      "jicops-leaflet-script",
+      "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js",
+      () => Boolean((window as any).L)
+    );
 
-    // Keep the normal map working even if clustering cannot load.
-    clusterScript.onerror = () => resolve((window as any).L);
+    const L = (window as any).L;
 
-    document.body.appendChild(clusterScript);
-
-    const existingScript = document.getElementById(scriptId) as HTMLScriptElement | null;
-
-    if (existingScript) {
-      existingScript.addEventListener("load", () => resolve((window as any).L), { once: true });
-      existingScript.addEventListener("error", () => reject(new Error("Map library could not load.")), { once: true });
-      return;
+    if (!L) {
+      throw new Error("Leaflet did not initialise.");
     }
 
-    const script = document.createElement("script");
-    script.id = scriptId;
-    script.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
-    script.async = true;
+    // 2. Load cluster styles.
+    addStyles(
+      "jicops-cluster-css",
+      "https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"
+    );
 
-    script.onload = () => {
-      if ((window as any).L) resolve((window as any).L);
-      else reject(new Error("Leaflet did not initialise."));
-    };
+    addStyles(
+      "jicops-cluster-default-css",
+      "https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css"
+    );
 
-    script.onerror = () => {
-      leafletPromise = null;
-      reject(new Error("Map library could not load. Check your connection."));
-    };
+    // 3. Load clustering only after Leaflet is ready.
+    try {
+      await loadScript(
+        "jicops-markercluster-script",
+        "https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js",
+        () => typeof L.markerClusterGroup === "function"
+      );
+    } catch (error) {
+      console.warn("Marker clustering unavailable:", error);
+    }
 
-    document.body.appendChild(script);
+    return L;
+  })().catch((error) => {
+    leafletPromise = null;
+    throw error;
   });
 
   return leafletPromise;
