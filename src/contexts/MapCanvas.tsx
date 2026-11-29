@@ -6,14 +6,11 @@ import {
   Plus,
   RefreshCw,
 } from "lucide-react";
-import * as L from "leaflet";
-import "leaflet/dist/leaflet.css";
 
-import { Capacitor } from "@capacitor/core";
 import type { Member } from "../types";
 import { getCurrentLocation } from "../lib/platform/location";
 
-type MapCanvasProps = {
+type Props = {
   people: Member[];
   selected?: Member | null;
   onSelect?: (member: Member) => void;
@@ -21,73 +18,97 @@ type MapCanvasProps = {
   compact?: boolean;
 };
 
-const IIT_BOMBAY_CENTER: L.LatLngExpression = [19.1334, 72.9133];
-const DEFAULT_ZOOM = 14;
+type Coordinates = [number, number];
 
-function escapeHtml(value: string) {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#039;");
+let leafletPromise: Promise<any> | null = null;
+
+function loadLeaflet(): Promise<any> {
+  if ((window as any).L) {
+    return Promise.resolve((window as any).L);
+  }
+
+  if (leafletPromise) return leafletPromise;
+
+  leafletPromise = new Promise((resolve, reject) => {
+    const cssId = "jicops-leaflet-css";
+    const scriptId = "jicops-leaflet-script";
+
+    if (!document.getElementById(cssId)) {
+      const link = document.createElement("link");
+      link.id = cssId;
+      link.rel = "stylesheet";
+      link.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+      document.head.appendChild(link);
+    }
+
+    const existingScript = document.getElementById(scriptId) as HTMLScriptElement | null;
+
+    if (existingScript) {
+      existingScript.addEventListener("load", () => resolve((window as any).L), { once: true });
+      existingScript.addEventListener("error", () => reject(new Error("Map library could not load.")), { once: true });
+      return;
+    }
+
+    const script = document.createElement("script");
+    script.id = scriptId;
+    script.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+    script.async = true;
+
+    script.onload = () => {
+      if ((window as any).L) resolve((window as any).L);
+      else reject(new Error("Leaflet did not initialise."));
+    };
+
+    script.onerror = () => {
+      leafletPromise = null;
+      reject(new Error("Map library could not load. Check your connection."));
+    };
+
+    document.body.appendChild(script);
+  });
+
+  return leafletPromise;
 }
 
-function createMemberIcon(member: Member, selected: boolean) {
-  const initials = escapeHtml(
-    member.initials || member.name.slice(0, 2).toUpperCase()
-  );
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#039;",
+  })[character]!);
+}
 
+function createMemberIcon(L: any, member: Member, selected: boolean) {
   const photo = member.photo
     ? `<img src="${escapeHtml(member.photo)}" alt="" />`
-    : `<span>${initials}</span>`;
-
-  const html = `
-    <div class="jic-map-pin ${member.sharing} ${selected ? "selected" : ""}">
-      ${photo}
-    </div>
-  `;
+    : `<span>${escapeHtml(member.initials)}</span>`;
 
   return L.divIcon({
     className: "jic-leaflet-icon",
-    html,
+    html: `<div class="jic-map-pin ${member.sharing} ${selected ? "selected" : ""}">${photo}</div>`,
     iconSize: [44, 44],
     iconAnchor: [22, 22],
   });
 }
 
-async function getDeviceCoordinates(): Promise<[number, number]> {
-  if (Capacitor.isNativePlatform()) {
-    const signal = await getCurrentLocation();
-
-    return [signal.latitude, signal.longitude];
-  }
-
-  return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) {
-      reject(new Error("Location services are not supported by this browser."));
-      return;
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        resolve([
+async function getDeviceCoordinates(): Promise<Coordinates> {
+  if ("geolocation" in navigator) {
+    return new Promise((resolve, reject) => {
+      navigator.geolocation.getCurrentPosition(
+        (position) => resolve([
           position.coords.latitude,
           position.coords.longitude,
-        ]);
-      },
-      (error) => {
-        reject(
-          new Error(error.message || "Unable to access your location.")
-        );
-      },
-      {
-        enableHighAccuracy: true,
-        timeout: 15000,
-        maximumAge: 10000,
-      }
-    );
-  });
+        ]),
+        (error) => reject(new Error(error.message || "Location unavailable.")),
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 }
+      );
+    });
+  }
+
+  const signal = await getCurrentLocation();
+  return [signal.latitude, signal.longitude];
 }
 
 export function MapCanvas({
@@ -96,32 +117,27 @@ export function MapCanvas({
   onSelect,
   routeActive = false,
   compact = false,
-}: MapCanvasProps) {
+}: Props) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-
-  const mapRef = useRef<L.Map | null>(null);
-  const markerLayerRef = useRef<L.LayerGroup | null>(null);
-  const ownMarkerRef = useRef<L.CircleMarker | null>(null);
-
+  const mapRef = useRef<any>(null);
+  const markerLayerRef = useRef<any>(null);
+  const ownMarkerRef = useRef<any>(null);
   const selectHandlerRef = useRef(onSelect);
-
   const initialFitDone = useRef(false);
 
   const [mapReady, setMapReady] = useState(false);
   const [locating, setLocating] = useState(false);
-  const [locationError, setLocationError] = useState<string | null>(null);
-  const [tileError, setTileError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [tileError, setTileError] = useState(false);
 
   const visibleMembers = useMemo(
-    () =>
-      people.filter(
-        (member) =>
-          member.sharing !== "paused" &&
-          member.latitude != null &&
-          member.longitude != null &&
-          Number.isFinite(member.latitude) &&
-          Number.isFinite(member.longitude)
-      ),
+    () => people.filter((member) =>
+      member.sharing !== "paused" &&
+      member.latitude != null &&
+      member.longitude != null &&
+      Number.isFinite(member.latitude) &&
+      Number.isFinite(member.longitude)
+    ),
     [people]
   );
 
@@ -133,131 +149,112 @@ export function MapCanvas({
     selectHandlerRef.current = onSelect;
   }, [onSelect]);
 
-  // Initialise the real map once.
+  // Initialise Leaflet.
   useEffect(() => {
-    const container = containerRef.current;
+    let disposed = false;
+    let observer: ResizeObserver | undefined;
 
-    if (!container || mapRef.current) return;
+    async function initialise() {
+      try {
+        const L = await loadLeaflet();
 
-    const map = L.map(container, {
-      center: IIT_BOMBAY_CENTER,
-      zoom: DEFAULT_ZOOM,
-      zoomControl: false,
-      attributionControl: true,
-      scrollWheelZoom: true,
-      preferCanvas: true,
-    });
+        if (disposed || !containerRef.current) return;
 
-    const tiles = L.tileLayer(
-      "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-      {
-        maxZoom: 19,
-        minZoom: 3,
-        attribution:
-          '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>',
-        updateWhenIdle: true,
-        keepBuffer: 2,
+        const map = L.map(containerRef.current, {
+          center: [19.1334, 72.9133],
+          zoom: 14,
+          zoomControl: false,
+          scrollWheelZoom: true,
+          preferCanvas: true,
+        });
+
+        const tiles = L.tileLayer(
+          "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+          {
+            maxZoom: 19,
+            attribution:
+              '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
+            updateWhenIdle: true,
+            keepBuffer: 2,
+          }
+        );
+
+        tiles.on("tileerror", () => setTileError(true));
+        tiles.on("load", () => setTileError(false));
+        tiles.addTo(map);
+
+        mapRef.current = map;
+        markerLayerRef.current = L.layerGroup().addTo(map);
+
+        observer = new ResizeObserver(() => {
+          map.invalidateSize({ pan: false });
+        });
+
+        observer.observe(containerRef.current);
+
+        setMapReady(true);
+
+        requestAnimationFrame(() => {
+          if (!disposed) map.invalidateSize({ pan: false });
+        });
+      } catch (reason) {
+        if (!disposed) {
+          setError(reason instanceof Error ? reason.message : "Map initialisation failed.");
+        }
       }
-    );
+    }
 
-    tiles.on("tileerror", () => {
-      setTileError("Some map tiles could not load. Check your connection.");
-    });
-
-    tiles.on("load", () => {
-      setTileError(null);
-    });
-
-    tiles.addTo(map);
-
-    const markerLayer = L.layerGroup().addTo(map);
-
-    mapRef.current = map;
-    markerLayerRef.current = markerLayer;
-
-    setMapReady(true);
-
-    const observer = new ResizeObserver(() => {
-      map.invalidateSize({ pan: false });
-    });
-
-    observer.observe(container);
-
-    requestAnimationFrame(() => {
-      map.invalidateSize({ pan: false });
-    });
+    void initialise();
 
     return () => {
-      observer.disconnect();
-
-      map.remove();
-
+      disposed = true;
+      observer?.disconnect();
+      mapRef.current?.remove();
       mapRef.current = null;
       markerLayerRef.current = null;
       ownMarkerRef.current = null;
-
       initialFitDone.current = false;
-      setMapReady(false);
     };
   }, []);
 
-  // Render only real, shared member coordinates.
+  // Draw actual shared crew coordinates.
   useEffect(() => {
+    const L = (window as any).L;
     const map = mapRef.current;
-    const markerLayer = markerLayerRef.current;
+    const layer = markerLayerRef.current;
 
-    if (!mapReady || !map || !markerLayer) return;
+    if (!mapReady || !L || !map || !layer) return;
 
-    markerLayer.clearLayers();
+    layer.clearLayers();
 
-    for (const member of visibleMembers) {
-      const latitude = member.latitude!;
-      const longitude = member.longitude!;
+    visibleMembers.forEach((member) => {
+      const position: Coordinates = [
+        member.latitude!,
+        member.longitude!,
+      ];
 
-      const isSelected = selected?.id === member.id;
+      const marker = L.marker(position, {
+        icon: createMemberIcon(L, member, selected?.id === member.id),
+        title: member.name,
+        riseOnHover: true,
+      }).addTo(layer);
 
-      const marker = L.marker(
-        [latitude, longitude],
-        {
-          icon: createMemberIcon(member, isSelected),
-          title: member.name,
-          alt: member.name,
-          riseOnHover: true,
-          zIndexOffset: isSelected ? 1000 : 0,
-        }
-      );
+      marker.on("click", () => selectHandlerRef.current?.(member));
 
-      marker.addTo(markerLayer);
-
-      marker.on("click", () => {
-        selectHandlerRef.current?.(member);
-      });
-
-      // Use textContent, not HTML, for database-provided names.
       const tooltip = document.createElement("span");
+      tooltip.textContent = `${member.name} · ${member.sharing === "live" ? "Live" : "Last known"}`;
+      marker.bindTooltip(tooltip);
+    });
 
-      tooltip.textContent =
-        `${member.name} · ${
-          member.sharing === "live" ? "Live location" : "Last known location"
-        }`;
-
-      marker.bindTooltip(tooltip, {
-        direction: "top",
-        offset: [0, -22],
-      });
-    }
-
-    // Fit the actual crew positions on initial load only.
     if (!initialFitDone.current && visibleMembers.length > 0) {
-      const coordinates = visibleMembers.map(
-        (member) =>
-          [member.latitude!, member.longitude!] as L.LatLngExpression
+      const positions = visibleMembers.map(
+        (member) => [member.latitude!, member.longitude!] as Coordinates
       );
 
-      if (coordinates.length === 1) {
-        map.setView(coordinates[0], 16);
+      if (positions.length === 1) {
+        map.setView(positions[0], 16);
       } else {
-        map.fitBounds(L.latLngBounds(coordinates).pad(0.18), {
+        map.fitBounds(L.latLngBounds(positions).pad(0.18), {
           maxZoom: 16,
           animate: false,
         });
@@ -267,15 +264,13 @@ export function MapCanvas({
     }
   }, [mapReady, visibleMembers, selected?.id]);
 
-  // Focus and follow the selected crew member as their location updates.
+  // Focus selected member.
   useEffect(() => {
-    const map = mapRef.current;
+    if (!mapReady || !mapRef.current || !focusedMember) return;
 
-    if (!mapReady || !map || !focusedMember) return;
-
-    map.flyTo(
+    mapRef.current.flyTo(
       [focusedMember.latitude!, focusedMember.longitude!],
-      Math.max(map.getZoom(), 16),
+      Math.max(mapRef.current.getZoom(), 16),
       { duration: 0.55 }
     );
   }, [
@@ -285,161 +280,117 @@ export function MapCanvas({
     focusedMember?.longitude,
   ]);
 
-  const zoomIn = useCallback(() => {
-    mapRef.current?.zoomIn();
-  }, []);
-
-  const zoomOut = useCallback(() => {
-    mapRef.current?.zoomOut();
-  }, []);
-
   const fitCrew = useCallback(() => {
+    const L = (window as any).L;
     const map = mapRef.current;
 
     if (!map) return;
 
     if (visibleMembers.length === 0) {
-      map.setView(IIT_BOMBAY_CENTER, DEFAULT_ZOOM);
+      map.setView([19.1334, 72.9133], 14);
       return;
     }
 
-    const coordinates = visibleMembers.map(
-      (member) =>
-        [member.latitude!, member.longitude!] as L.LatLngExpression
+    const positions = visibleMembers.map(
+      (member) => [member.latitude!, member.longitude!] as Coordinates
     );
 
-    if (coordinates.length === 1) {
-      map.setView(coordinates[0], 16);
+    if (positions.length === 1) {
+      map.setView(positions[0], 16);
     } else {
-      map.fitBounds(L.latLngBounds(coordinates).pad(0.18), {
+      map.fitBounds(L.latLngBounds(positions).pad(0.18), {
         maxZoom: 16,
         animate: true,
       });
     }
   }, [visibleMembers]);
 
-  // This finds the device's position locally.
-  // It does NOT publish or share the user's location.
   const locateMe = useCallback(async () => {
-    const map = mapRef.current;
-
-    if (!map || locating) return;
+    if (!mapRef.current || locating) return;
 
     setLocating(true);
-    setLocationError(null);
+    setError(null);
 
     try {
       const coordinates = await getDeviceCoordinates();
 
+      const L = (window as any).L;
+
       if (ownMarkerRef.current) {
         ownMarkerRef.current.setLatLng(coordinates);
       } else {
-        const marker = L.circleMarker(coordinates, {
+        ownMarkerRef.current = L.circleMarker(coordinates, {
           radius: 9,
           color: "#ffffff",
           weight: 3,
           fillColor: "#287bff",
           fillOpacity: 1,
-        });
+        }).addTo(mapRef.current);
 
         const tooltip = document.createElement("span");
         tooltip.textContent = "Your device · Private to this device";
-
-        marker.bindTooltip(tooltip);
-        marker.addTo(map);
-
-        ownMarkerRef.current = marker;
+        ownMarkerRef.current.bindTooltip(tooltip);
       }
 
-      map.flyTo(
+      mapRef.current.flyTo(
         coordinates,
-        Math.max(map.getZoom(), 16),
+        Math.max(mapRef.current.getZoom(), 16),
         { duration: 0.6 }
       );
     } catch (reason) {
-      setLocationError(
-        reason instanceof Error
-          ? reason.message
-          : "Unable to determine your location."
-      );
+      setError(reason instanceof Error ? reason.message : "Location unavailable.");
     } finally {
       setLocating(false);
     }
   }, [locating]);
 
   return (
-    <div
-      className={`map-canvas ${compact ? "compact" : ""}`}
-      data-follow-mode={routeActive ? "active" : "off"}
-    >
+    <div className={`map-canvas ${compact ? "compact" : ""}`}>
       <div
         ref={containerRef}
         className="jicops-map-surface"
         aria-label="JICOPS live crew map"
       />
 
-      {visibleMembers.length === 0 && (
+      {visibleMembers.length === 0 && mapReady && (
         <div className="jic-map-message">
           <Crosshair size={20} />
           <b>No shared locations yet</b>
-          <span>
-            Members appear here after enabling location sharing in My Identity.
-          </span>
+          <span>Members appear when they enable location sharing in My Identity.</span>
         </div>
       )}
+
+      {error && <div className="jic-map-alert">{error}</div>}
 
       {tileError && (
         <div className="jic-map-alert">
-          {tileError}
-        </div>
-      )}
-
-      {locationError && (
-        <div className="jic-map-alert">
-          {locationError}
+          Some map tiles could not load. Check your connection.
         </div>
       )}
 
       <div className="map-controls">
-        <button onClick={zoomIn} title="Zoom in" aria-label="Zoom in">
+        <button onClick={() => mapRef.current?.zoomIn()} aria-label="Zoom in">
           <Plus size={18} />
         </button>
 
-        <button onClick={zoomOut} title="Zoom out" aria-label="Zoom out">
+        <button onClick={() => mapRef.current?.zoomOut()} aria-label="Zoom out">
           <Minus size={18} />
         </button>
 
-        <button
-          onClick={() => void locateMe()}
-          disabled={locating}
-          title="Locate my device"
-          aria-label="Locate my device"
-        >
-          {locating
-            ? <RefreshCw size={17} className="spin" />
-            : <LocateFixed size={18} />}
+        <button onClick={() => void locateMe()} disabled={locating} aria-label="Locate me">
+          {locating ? <RefreshCw size={17} className="spin" /> : <LocateFixed size={18} />}
         </button>
       </div>
 
       {!compact && (
         <div className="map-tools">
           <button onClick={fitCrew}>
-            <Crosshair size={16} />
-            Fit crew
+            <Crosshair size={16} /> Fit crew
           </button>
 
           <button onClick={() => void locateMe()} disabled={locating}>
-            <LocateFixed size={16} />
-            {locating ? "Locating..." : "Locate me"}
+            <LocateFixed size={16} /> Locate me
           </button>
-
-          <a
-            href="https://www.openstreetmap.org/fixthemap"
-            target="_blank"
-            rel="noreferrer"
-          >
-            Report map issue
-          </a>
         </div>
       )}
     </div>
