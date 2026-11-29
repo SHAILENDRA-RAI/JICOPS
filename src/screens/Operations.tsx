@@ -63,23 +63,23 @@ export function Operations() {
             <RefreshCw size={14} className={loading ? "spin" : ""} /> Refresh
           </button>
         </div>
-        <p style={{ color: "var(--muted)", fontSize: 9, marginTop: 12 }}>New users register directly with Google, phone OTP or email. Verified registrations appear here automatically. No invitation codes are required.</p>
+        <p style={{ color: "var(--muted)", fontSize: 9, marginTop: 12 }}>New users register directly with Google or email. Verified registrations appear here automatically. No invitation codes are required.</p>
         {error && <div className="auth-error">{error}</div>}
         {notice && <div className="auth-notice">{notice}</div>}
         {loading ? <div className="data-message">Loading registrations…</div> : pending.length === 0 ? (
           <div style={{ padding: "30px 10px", textAlign: "center", color: "var(--muted)" }}><CheckCircle2 size={25} /><p>No verified registrations are waiting for approval.</p></div>
         ) : pending.map((member) => {
-          const verified = member.email_verified || member.phone_verified;
+          const verified = member.email_verified;
           return (
             <article className="approval-row" key={member.profile_id} style={{ gridTemplateColumns: "minmax(0,1fr) auto auto", gap: 12, padding: "18px 0" }}>
               <div style={{ minWidth: 0 }}>
                 <b style={{ fontSize: 12 }}>{member.full_name || "Name not provided"}</b>
-                <span>{member.email || member.phone || "No contact identifier"}</span>
+                <span>{member.email || "No email address"}</span>
                 <span>{[member.college, member.department].filter(Boolean).join(" · ") || "Education details not provided"}</span>
                 <span>Registered: {formatDate(member.registered_at)}</span>
                 <span style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 5 }}>
                   <small style={{ color: member.email_verified ? "var(--green)" : "var(--muted)" }}>Email {member.email_verified ? "verified" : "not verified"}</small>
-                  <small style={{ color: member.phone_verified ? "var(--green)" : "var(--muted)" }}>Phone {member.phone_verified ? "verified" : "not verified"}</small>
+                  
                   <small style={{ color: member.onboarding_completed_at ? "var(--green)" : "var(--muted)" }}>Profile {member.onboarding_completed_at ? "complete" : member.onboarding_skipped_at ? "skipped" : "incomplete"}</small>
                 </span>
                 {member.bio && <span style={{ whiteSpace: "normal", lineHeight: 1.5 }}>{member.bio}</span>}
