@@ -6,6 +6,7 @@ import { SpiderSense } from "../screens/SpiderSense";
 import { Crew } from "../screens/Crew";
 import { Activity } from "../screens/Activity";
 import { Identity } from "../screens/Identity";
+import { PublicProfile } from "../screens/PublicProfile";
 import { Operations } from "../screens/Operations";
 import { About } from "../screens/About";
 import { Auth } from "../screens/Auth";
@@ -23,6 +24,7 @@ export const router = createBrowserRouter([
       { path: "hq", Component: HQ },
       { path: "spider-sense", Component: SpiderSense },
       { path: "crew", Component: Crew },
+      { path: "crew/:profileId", Component: PublicProfile },
       { path: "activity", Component: Activity },
       { path: "identity", Component: Identity },
       { path: "connectivity", Component: ConnectivitySettings },
