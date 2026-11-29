@@ -6,6 +6,10 @@ export type LocationSignal = {
   longitude: number;
   accuracyM: number;
   capturedAt: string;
+  /** Degrees clockwise from true north; null when the device cannot determine it. */
+  heading?: number | null;
+  /** Speed in metres per second; null when unavailable. */
+  speed?: number | null;
 };
 
 function toSignal(position: Position): LocationSignal {
@@ -13,7 +17,9 @@ function toSignal(position: Position): LocationSignal {
     latitude: position.coords.latitude,
     longitude: position.coords.longitude,
     accuracyM: position.coords.accuracy,
-    capturedAt: new Date(position.timestamp).toISOString()
+    capturedAt: new Date(position.timestamp).toISOString(),
+    heading: position.coords.heading,
+    speed: position.coords.speed,
   };
 }
 

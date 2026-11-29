@@ -1,0 +1,126 @@
+/* JICOPS Sense mobile: keep every map control above the fixed bottom nav. */
+@media (max-width: 760px) {
+  .sense-page .map-controls {
+    position: fixed !important;
+    right: 12px !important;
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px) + 16px) !important;
+    z-index: 95 !important;
+  }
+
+  .sense-page .map-controls button {
+    width: 48px;
+    height: 48px;
+    min-width: 48px;
+    min-height: 48px;
+  }
+
+  .sense-page .map-tools {
+    position: fixed !important;
+    left: 12px !important;
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px) + 16px) !important;
+    z-index: 95 !important;
+  }
+}
+
+/* Live compass state and iOS permission action in the navigation chip. */
+.sense-page .follow-compass-enable {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 0 9px;
+  border: 1px solid #345b89;
+  border-radius: 999px;
+  background: #12263f;
+  color: #a9ceff;
+  font-size: 8px;
+  font-weight: 750;
+  letter-spacing: .035em;
+  white-space: nowrap;
+  text-transform: uppercase;
+}
+
+.sense-page .follow-compass-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  color: #aeb8c8;
+  font-size: 8px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.sense-page .follow-compass-status.active { color: #91bdff; }
+.sense-page .follow-compass-status.unavailable { color: #d8ad7c; }
+
+/* Google Maps-style heading fan around the current device marker. */
+.jic-direction-cone-outer {
+  filter: drop-shadow(0 0 10px rgb(59 130 246 / 22%));
+}
+
+.jic-direction-cone-inner {
+  filter: drop-shadow(0 0 7px rgb(59 130 246 / 30%));
+}
+
+/*
+ * Mobile member sheet correction:
+ * Keep the complete card above the fixed bottom navigation. The sheet becomes
+ * its own scroll area, while the Profile / Meet up actions stay pinned inside
+ * the visible card instead of disappearing behind the app footer.
+ */
+@media (max-width: 760px) {
+  .sense-page .member-sheet {
+    position: fixed !important;
+    top: auto !important;
+    right: 10px !important;
+    bottom: calc(68px + env(safe-area-inset-bottom, 0px) + 10px) !important;
+    left: 10px !important;
+    width: auto !important;
+    max-height: min(
+      72dvh,
+      calc(100dvh - env(safe-area-inset-top, 0px) - 60px - 68px - env(safe-area-inset-bottom, 0px) - 24px)
+    ) !important;
+    box-sizing: border-box !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding: 18px 18px 12px !important;
+    border-radius: 23px;
+    z-index: 96 !important;
+  }
+
+  .sense-page .member-sheet .member-footer {
+    position: sticky !important;
+    bottom: -12px !important;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 12px -18px -12px !important;
+    padding: 12px 18px calc(12px + env(safe-area-inset-bottom, 0px)) !important;
+    border-top: 1px solid #303038;
+    background: linear-gradient(180deg, rgb(13 13 17 / 94%), #0d0d11 36%);
+    backdrop-filter: blur(14px);
+  }
+
+  .sense-page .member-sheet .member-footer .pill-button,
+  .sense-page .member-sheet .member-footer .member-meetup-button {
+    min-height: 40px;
+    white-space: nowrap;
+  }
+
+  .sense-page .member-sheet .member-footer .pill-button {
+    padding-inline: 12px;
+    font-size: 8px;
+  }
+
+  .sense-page .member-sheet .member-footer .member-meetup-button {
+    flex: 0 0 auto;
+    padding-inline: 12px;
+  }
+}

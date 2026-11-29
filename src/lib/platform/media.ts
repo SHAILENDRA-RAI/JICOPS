@@ -1,17 +1,17 @@
-import { Camera, CameraResultType, CameraSource } from "@capacitor/camera";
+import { Camera, MediaTypeSelection } from "@capacitor/camera";
 
-export async function chooseProfilePhoto() {
-  const permission = await Camera.requestPermissions({ permissions: ["camera", "photos"] });
-  if (permission.camera === "denied" && permission.photos === "denied") {
-    throw new Error("Camera and photo library access were not granted.");
-  }
-  const photo = await Camera.getPhoto({
-    source: CameraSource.Prompt,
-    resultType: CameraResultType.Uri,
-    quality: 85,
-    allowEditing: true,
-    width: 1024,
-    height: 1024
+/** Opens the native system photo picker; the app's own circular crop screen
+ * handles positioning and export after the user selects an image. */
+export async function chooseProfilePhoto(): Promise<string | undefined> {
+  const { results } = await Camera.chooseFromGallery({
+    mediaType: MediaTypeSelection.Photo,
+    allowMultipleSelection: false,
+    quality: 92,
+    targetWidth: 2048,
+    targetHeight: 2048,
+    includeMetadata: false,
+    webUseInput: true,
   });
-  return photo.webPath;
+  const selected = results.find((item) => item.type === 0 && Boolean(item.webPath));
+  return selected?.webPath;
 }

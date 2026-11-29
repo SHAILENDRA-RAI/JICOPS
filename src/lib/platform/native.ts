@@ -76,10 +76,9 @@ async function handleAppUrl(url: string) {
         type === "recovery"
           ? "/login?mode=recovery"
           : "/app/hq";
-      
+
       window.history.replaceState({}, "", destination);
     }
-      
 
     window.dispatchEvent(new PopStateEvent("popstate"));
     return;

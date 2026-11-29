@@ -6,7 +6,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.os.Build
+import android.os.SystemClock
+import android.view.Surface
 import androidx.core.content.ContextCompat
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
@@ -27,6 +33,9 @@ import com.getcapacitor.annotation.PermissionCallback
 class JicopsNativePlugin : Plugin() {
     private val store by lazy { JicopsLocationStore(context) }
     private val preferences by lazy { context.getSharedPreferences("jicops_tracking", Context.MODE_PRIVATE) }
+    private var compassSensorManager: SensorManager? = null
+    private var compassSensorListener: SensorEventListener? = null
+    private var lastCompassEmitAt = 0L
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == "in.jicops.app.LOCATION_SAMPLE") notifyListeners("locationSample", JSObject())
@@ -41,7 +50,78 @@ class JicopsNativePlugin : Plugin() {
         }, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
+    private fun stopCompassSensor() {
+        val manager = compassSensorManager
+        val listener = compassSensorListener
+        if (manager != null && listener != null) manager.unregisterListener(listener)
+        compassSensorListener = null
+        compassSensorManager = null
+        lastCompassEmitAt = 0L
+    }
+
+    @PluginMethod
+    fun startCompass(call: PluginCall) {
+        stopCompassSensor()
+        val manager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val sensor = manager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+            ?: manager.getDefaultSensor(Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR)
+        if (sensor == null) {
+            call.resolve(JSObject().put("available", false))
+            return
+        }
+
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) {
+                if (event.accuracy == SensorManager.SENSOR_STATUS_UNRELIABLE) return
+                val rotationMatrix = FloatArray(9)
+                val screenAdjustedMatrix = FloatArray(9)
+                SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
+
+                val displayRotation = activity.windowManager.defaultDisplay.rotation
+                val (axisX, axisY) = when (displayRotation) {
+                    Surface.ROTATION_90 -> Pair(SensorManager.AXIS_Y, SensorManager.AXIS_MINUS_X)
+                    Surface.ROTATION_180 -> Pair(SensorManager.AXIS_MINUS_X, SensorManager.AXIS_MINUS_Y)
+                    Surface.ROTATION_270 -> Pair(SensorManager.AXIS_MINUS_Y, SensorManager.AXIS_X)
+                    else -> Pair(SensorManager.AXIS_X, SensorManager.AXIS_Y)
+                }
+                SensorManager.remapCoordinateSystem(rotationMatrix, axisX, axisY, screenAdjustedMatrix)
+
+                val orientation = FloatArray(3)
+                SensorManager.getOrientation(screenAdjustedMatrix, orientation)
+                val heading = ((Math.toDegrees(orientation[0].toDouble()) + 360.0) % 360.0).toFloat()
+
+                // Keep the bridge near 15 Hz; this is smooth for the map fan.
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastCompassEmitAt < 66L) return
+                lastCompassEmitAt = now
+                notifyListeners(
+                    "compassHeading",
+                    JSObject().put("heading", heading.toDouble()).put("accuracy", event.accuracy),
+                )
+            }
+
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+        }
+
+        compassSensorManager = manager
+        compassSensorListener = listener
+        val registered = manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME)
+        if (!registered) {
+            stopCompassSensor()
+            call.resolve(JSObject().put("available", false))
+            return
+        }
+        call.resolve(JSObject().put("available", true))
+    }
+
+    @PluginMethod
+    fun stopCompass(call: PluginCall) {
+        stopCompassSensor()
+        call.resolve(JSObject().put("stopped", true))
+    }
+
     override fun handleOnDestroy() {
+        stopCompassSensor()
         runCatching { context.unregisterReceiver(receiver) }
         super.handleOnDestroy()
     }
