@@ -22,6 +22,40 @@
   }
 }
 
+/* Live compass state and iOS permission action in the navigation chip. */
+.sense-page .follow-compass-enable {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 0 9px;
+  border: 1px solid #345b89;
+  border-radius: 999px;
+  background: #12263f;
+  color: #a9ceff;
+  font-size: 8px;
+  font-weight: 750;
+  letter-spacing: .035em;
+  white-space: nowrap;
+  text-transform: uppercase;
+}
+
+.sense-page .follow-compass-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  color: #aeb8c8;
+  font-size: 8px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.sense-page .follow-compass-status.active { color: #91bdff; }
+.sense-page .follow-compass-status.unavailable { color: #d8ad7c; }
+
 /* Google Maps-style heading fan around the current device marker. */
 .jic-direction-cone-outer {
   filter: drop-shadow(0 0 10px rgb(59 130 246 / 22%));
