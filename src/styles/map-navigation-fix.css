@@ -1,0 +1,193 @@
+/* JICOPS Sense: keep crew portraits visible in Leaflet's HTML marker. */
+.jicops-map-surface .jic-map-pin {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.jicops-map-surface .jic-map-pin > span {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: #151a22;
+  color: #fff;
+  line-height: 1;
+}
+
+.jicops-map-surface .jic-map-pin > img {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #151a22;
+}
+
+/* The sync badge sits below search instead of covering the search icon/text. */
+body:has(.sense-page) .connection-indicator {
+  top: 78px;
+  right: 16px;
+  z-index: 140;
+}
+
+body:has(.sense-page .search-results) .connection-indicator {
+  display: none;
+}
+
+.sense-page .follow-route-chip {
+  top: 128px;
+  right: 14px;
+  left: 14px;
+  width: auto;
+  min-height: 66px;
+  padding: 11px 12px;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.sense-page .follow-route-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sense-page .follow-route-chip b {
+  font-size: 10px;
+  line-height: 1.25;
+}
+
+.sense-page .follow-route-chip small {
+  display: block;
+  color: #d2d2d9;
+  font-size: 9px;
+  line-height: 1.35;
+  white-space: normal;
+}
+
+.sense-page .follow-route-chip .follow-route-stop {
+  flex: 0 0 auto;
+  min-width: 64px;
+  min-height: 38px;
+  padding: 0 12px;
+}
+
+@media (max-width: 760px) {
+  /* Header and bottom navigation are fixed app chrome. Sense uses only the
+     remaining viewport, including Android's safe-area insets. */
+  .sense-page {
+    position: relative;
+    height: calc(100dvh - 60px - 68px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    min-height: 0;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  .sense-page .map-canvas {
+    height: 100%;
+    min-height: 0;
+  }
+
+  /* map-topbar search remains on its own row */
+  .sense-page .map-topbar {
+    top: 14px;
+    left: 56px;
+    right: 12px;
+    z-index: 18;
+  }
+
+  .sense-page .map-search {
+    min-width: 0;
+    width: 100%;
+    height: 48px;
+  }
+
+  .sense-page .map-search input {
+    min-width: 0;
+    font-size: 13px;
+  }
+
+  /* On mobile the header occupies 60px. Place the green connection badge
+     after the 48px search row, with a gap before the route instruction card. */
+  body:has(.sense-page) .connection-indicator {
+    top: calc(env(safe-area-inset-top) + 60px + 70px);
+    right: 12px;
+  }
+
+  .sense-page .follow-route-chip {
+    top: 128px;
+    right: 12px;
+    left: 12px;
+    width: auto;
+    max-width: none;
+    min-height: 66px;
+    padding: 10px 11px;
+  }
+
+  .sense-page .map-controls {
+    right: 12px;
+    bottom: 18px;
+  }
+
+  .sense-page .map-tools {
+    left: 12px;
+    bottom: 18px;
+  }
+
+  .sense-page .map-tools button:not(:first-child),
+  .sense-page .map-tools a {
+    display: none;
+  }
+
+  .sense-page .map-legend {
+    display: none;
+  }
+
+  .sense-page .jic-map-message {
+    top: 50%;
+  }
+}
+
+@media (max-width: 760px) {
+  /* Lock the app shell itself on Sense. The map consumes exactly the space
+     between the mobile header and bottom navigation, so the document does
+     not gain an extra scroll area on Android WebView. */
+  .app-frame:has(.sense-page) {
+    height: 100dvh;
+    min-height: 0;
+    padding-bottom: 0;
+    overflow: hidden;
+  }
+
+  .app-frame:has(.sense-page) .app-main {
+    display: flex;
+    height: 100%;
+    min-height: 0;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .app-frame:has(.sense-page) .mobile-header {
+    flex: 0 0 calc(60px + env(safe-area-inset-top));
+  }
+
+  .app-frame:has(.sense-page) .app-main > main {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .app-frame:has(.sense-page) .sense-page {
+    height: 100%;
+  }
+}
