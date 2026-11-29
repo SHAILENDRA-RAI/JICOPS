@@ -28,7 +28,12 @@ interface JicopsNativePlugin {
   resumeTracking(): Promise<{ state: NativeTrackingState }>;
   stopTracking(options: { revoke: boolean }): Promise<{ state: NativeTrackingState }>;
   drainLocationSamples(options: { limit: number }): Promise<{ samples: NativeLocationSample[] }>;
-  addListener(eventName: "locationSample" | "trackingStateChanged", listener: (event: any) => void): Promise<PluginListenerHandle>;
+  startCompass(): Promise<{ available: boolean }>;
+  stopCompass(): Promise<{ stopped: boolean }>;
+  addListener(
+    eventName: "locationSample" | "trackingStateChanged" | "compassHeading",
+    listener: (event: any) => void,
+  ): Promise<PluginListenerHandle>;
 }
 
 const plugin = registerPlugin<JicopsNativePlugin>("JicopsNative");
