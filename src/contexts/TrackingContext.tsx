@@ -9,12 +9,6 @@ import {
   type LocationSignal,
 } from "../lib/platform/location";
 import { getNativeCapabilities, jicopsNative, type NativeTrackingState, type TrackingProfile } from "../lib/platform/jicops-native";
-import {
-  getCurrentLocation,
-  requestForegroundLocationPermission,
-  watchForegroundLocation,
-  type LocationSignal,
-} from "../lib/platform/location";
 
 const MIN_DISTANCE_M = 20;
 const MAX_INTERVAL_MS = 30_000;
