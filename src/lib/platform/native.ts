@@ -72,8 +72,14 @@ async function handleAppUrl(url: string) {
       console.error("JICOPS login failed:", authError);
       window.history.replaceState({}, "", "/login");
     } else {
-      window.history.replaceState({}, "", "/app/hq");
+      const destination =
+        type === "recovery"
+          ? "/login?mode=recovery"
+          : "/app/hq";
+      
+      window.history.replaceState({}, "", destination);
     }
+      
 
     window.dispatchEvent(new PopStateEvent("popstate"));
     return;
