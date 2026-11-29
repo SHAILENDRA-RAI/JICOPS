@@ -98,7 +98,7 @@ export function Operations() {
       <section className="admin-grid">
         <div className="admin-activity" style={{ display: "block" }}>
           <SectionTitle eyebrow="Registration policy" title="open registration" />
-          <p style={{ color: "var(--sub)", fontSize: 10, lineHeight: 1.7, marginTop: 18 }}>Anyone can create an authenticated JICOPS account. A verified email or phone is required before an administrator can approve the account. New registrations receive the member role only.</p>
+          <p style={{ color: "var(--sub)", fontSize: 10, lineHeight: 1.7, marginTop: 18 }}>Anyone can create an authenticated JICOPS account. A verified email address is required before an administrator can approve the account. New registrations receive the member role only.</p>
         </div>
         <div className="bugle-feature" style={{ minHeight: 230 }}>
           <Eyebrow>Access control</Eyebrow>
