@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Capacitor } from "@capacitor/core";
 import {
+  Compass,
   Crosshair,
   LocateFixed,
   Minus,
@@ -8,6 +10,7 @@ import {
   Route as RouteIcon,
 } from "lucide-react";
 import type { Member } from "../types";
+import { jicopsNative } from "../lib/platform/jicops-native";
 import {
   getCurrentLocation,
   requestForegroundLocationPermission,
@@ -19,6 +22,20 @@ import "../styles/sense-final.css";
 import "../styles/sense-controls-direction.css";
 
 type Coordinates = [number, number];
+type CompassStatus =
+  | "inactive"
+  | "permission-required"
+  | "starting"
+  | "active"
+  | "denied"
+  | "unavailable";
+type CompassOrientationEvent = DeviceOrientationEvent & {
+  webkitCompassHeading?: number;
+  webkitCompassAccuracy?: number;
+};
+type DeviceOrientationApi = {
+  requestPermission?: (absolute?: boolean) => Promise<PermissionState>;
+};
 type RouteStatus = "idle" | "locating" | "routing" | "ready" | "error";
 type RouteRequest = { origin: Coordinates; destination: Coordinates };
 type OsrmManeuver = {
@@ -57,6 +74,8 @@ const ROUTE_MIN_MOVEMENT_M = 18;
 const ROUTE_MAX_SILENCE_MS = 15_000;
 const ROUTE_TIMEOUT_MS = 18_000;
 const DEFAULT_WALK_ROUTER = "https://valhalla1.openstreetmap.de/route";
+const COMPASS_START_TIMEOUT_MS = 4_500;
+const COMPASS_HEADING_SMOOTHING = 0.42;
 let leafletPromise: Promise<any> | null = null;
 
 function loadLeaflet(): Promise<any> {
@@ -85,7 +104,7 @@ function loadLeaflet(): Promise<any> {
           return;
         }
         script.addEventListener("load", () => resolve(), { once: true });
-        script.addEventListener("error", () => reject(new Error("Map script could not load.")), { once: true });
+        script.addEventListener("error", () => reject(new Error("Map script did not load.")), { once: true });
         return;
       }
 
@@ -250,6 +269,51 @@ function directionCone(
   return [origin, ...arc, origin];
 }
 
+function normalizeHeading(value: number) {
+  return ((value % 360) + 360) % 360;
+}
+
+/** Circular smoothing correctly handles transitions such as 359° → 0°. */
+function smoothHeading(previous: number | null, next: number, weight = COMPASS_HEADING_SMOOTHING) {
+  const normalizedNext = normalizeHeading(next);
+  if (previous == null || !Number.isFinite(previous)) return normalizedNext;
+  const difference = ((normalizedNext - previous + 540) % 360) - 180;
+  return normalizeHeading(previous + difference * weight);
+}
+
+/**
+ * W3C compass-heading calculation for absolute DeviceOrientation readings.
+ * A nearly flat handset uses 360° - alpha; tilted handsets use all three axes.
+ */
+function compassHeadingFromOrientation(event: CompassOrientationEvent): number | null {
+  const { alpha, beta, gamma } = event;
+  if (
+    typeof alpha !== "number" || !Number.isFinite(alpha) ||
+    typeof beta !== "number" || !Number.isFinite(beta) ||
+    typeof gamma !== "number" || !Number.isFinite(gamma)
+  ) return null;
+
+  if (Math.abs(beta) < 5 && Math.abs(gamma) < 5) {
+    return normalizeHeading(360 - alpha);
+  }
+
+  const toRadians = Math.PI / 180;
+  const x = beta * toRadians;
+  const y = gamma * toRadians;
+  const z = alpha * toRadians;
+  const cX = Math.cos(x);
+  const cY = Math.cos(y);
+  const cZ = Math.cos(z);
+  const sX = Math.sin(x);
+  const sY = Math.sin(y);
+  const sZ = Math.sin(z);
+  const vectorX = -cZ * sY - sZ * sX * cY;
+  const vectorY = -sZ * sY + cZ * sX * cY;
+
+  if (Math.hypot(vectorX, vectorY) < 1e-6) return null;
+  return normalizeHeading((Math.atan2(vectorX, vectorY) * 180) / Math.PI);
+}
+
 function formatDistance(meters: number) {
   return meters < 1_000
     ? `${Math.round(meters)} m`
@@ -401,6 +465,10 @@ export function MapCanvas({
   const lastRouteOriginRef = useRef<Coordinates | null>(null);
   const lastRouteDestinationRef = useRef<Coordinates | null>(null);
   const stopLocationWatchRef = useRef<(() => void) | null>(null);
+  const compassCleanupRef = useRef<(() => void) | null>(null);
+  const compassTimeoutRef = useRef<number | null>(null);
+  const lastCompassReadingAtRef = useRef(0);
+  const hasCompassRef = useRef(false);
   const routePathRef = useRef<Coordinates[]>([]);
   const routeInstructionsRef = useRef<RouteInstruction[]>([]);
 
@@ -415,6 +483,7 @@ export function MapCanvas({
   const [routeDuration, setRouteDuration] = useState<number | null>(null);
   const [turnCard, setTurnCard] = useState<TurnCard | null>(null);
   const [routeRetry, setRouteRetry] = useState(0);
+  const [compassStatus, setCompassStatus] = useState<CompassStatus>("inactive");
 
   const visibleMembers = useMemo(
     () =>
@@ -446,24 +515,143 @@ export function MapCanvas({
     ownPositionHandlerRef.current?.(position);
   }, []);
 
+  const stopCompass = useCallback(() => {
+    compassCleanupRef.current?.();
+    compassCleanupRef.current = null;
+    if (compassTimeoutRef.current !== null) {
+      window.clearTimeout(compassTimeoutRef.current);
+      compassTimeoutRef.current = null;
+    }
+  }, []);
+
+  const acceptCompassHeading = useCallback((heading: number, accuracy?: number) => {
+    if (!Number.isFinite(heading) || (typeof accuracy === "number" && accuracy < 0)) return;
+    const alreadyHadCompass = hasCompassRef.current;
+    hasCompassRef.current = true;
+    lastCompassReadingAtRef.current = Date.now();
+    // The first absolute sample replaces any provisional GPS course directly.
+    setOwnHeading((previous) => alreadyHadCompass
+      ? smoothHeading(previous, heading)
+      : normalizeHeading(heading));
+    setCompassStatus("active");
+    if (compassTimeoutRef.current !== null) {
+      window.clearTimeout(compassTimeoutRef.current);
+      compassTimeoutRef.current = null;
+    }
+  }, []);
+
+  const startCompass = useCallback(async () => {
+    if (compassCleanupRef.current) return;
+    setCompassStatus("starting");
+
+    // Android Capacitor builds use the native rotation-vector sensor. It
+    // reports an absolute azimuth even when the device is not moving.
+    if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android") {
+      try {
+        const handle = await jicopsNative.addListener(
+          "compassHeading",
+          ({ heading, accuracy }: { heading: number; accuracy?: number }) => {
+            acceptCompassHeading(heading, accuracy);
+          },
+        );
+        compassCleanupRef.current = () => {
+          void handle.remove();
+          void jicopsNative.stopCompass().catch(() => undefined);
+        };
+        const result = await jicopsNative.startCompass();
+        if (result.available) {
+          const startedAt = Date.now();
+          compassTimeoutRef.current = window.setTimeout(() => {
+            if (lastCompassReadingAtRef.current < startedAt) setCompassStatus("unavailable");
+            compassTimeoutRef.current = null;
+          }, COMPASS_START_TIMEOUT_MS);
+          return;
+        }
+        stopCompass();
+      } catch (reason) {
+        console.warn("JICOPS native compass unavailable; trying browser sensors:", reason);
+        stopCompass();
+      }
+    }
+
+    const OrientationApi = (window as unknown as {
+      DeviceOrientationEvent?: DeviceOrientationApi;
+    }).DeviceOrientationEvent;
+    if (!OrientationApi) {
+      setCompassStatus("unavailable");
+      return;
+    }
+
+    // iOS Safari requires this permission request to run from a user tap.
+    if (typeof OrientationApi.requestPermission === "function") {
+      try {
+        const permission = await OrientationApi.requestPermission(true);
+        if (permission !== "granted") {
+          setCompassStatus("denied");
+          return;
+        }
+      } catch {
+        setCompassStatus("denied");
+        return;
+      }
+    }
+
+    const startedAt = Date.now();
+    const handleOrientation = (rawEvent: Event) => {
+      const event = rawEvent as CompassOrientationEvent;
+      let heading: number | null = null;
+      let accuracy: number | undefined;
+
+      // Safari exposes an absolute magnetic-north heading in this field.
+      if (
+        typeof event.webkitCompassHeading === "number" &&
+        Number.isFinite(event.webkitCompassHeading) &&
+        event.webkitCompassHeading >= 0 &&
+        (event.webkitCompassAccuracy == null || event.webkitCompassAccuracy >= 0)
+      ) {
+        heading = normalizeHeading(event.webkitCompassHeading);
+        accuracy = event.webkitCompassAccuracy;
+      } else if (event.absolute || rawEvent.type === "deviceorientationabsolute") {
+        heading = compassHeadingFromOrientation(event);
+      }
+
+      // Relative alpha is deliberately ignored: it is not referenced to north.
+      if (heading != null) acceptCompassHeading(heading, accuracy);
+    };
+
+    window.addEventListener("deviceorientationabsolute", handleOrientation, true);
+    window.addEventListener("deviceorientation", handleOrientation, true);
+    compassCleanupRef.current = () => {
+      window.removeEventListener("deviceorientationabsolute", handleOrientation, true);
+      window.removeEventListener("deviceorientation", handleOrientation, true);
+    };
+
+    compassTimeoutRef.current = window.setTimeout(() => {
+      if (lastCompassReadingAtRef.current < startedAt) setCompassStatus("unavailable");
+      compassTimeoutRef.current = null;
+    }, COMPASS_START_TIMEOUT_MS);
+  }, [acceptCompassHeading, stopCompass]);
+
   const acceptOwnSignal = useCallback(
     (signal: LocationSignal) => {
       const next: Coordinates = [signal.latitude, signal.longitude];
       const previous = previousOwnCoordinatesRef.current;
       const gpsHeading = signal.heading;
+      const compassIsFresh = hasCompassRef.current &&
+        Date.now() - lastCompassReadingAtRef.current < 8_000;
 
-      // Prefer the GPS course when available. Otherwise infer direction from
-      // consecutive fixes after the device has moved at least four metres.
-      if (
+      // GPS course is only a fallback. The compass remains authoritative
+      // while the user rotates the handset without walking.
+      if (!compassIsFresh &&
         typeof gpsHeading === "number" &&
         Number.isFinite(gpsHeading) &&
         gpsHeading >= 0 &&
         gpsHeading <= 360 &&
         (signal.speed == null || signal.speed > 0.4)
       ) {
-        setOwnHeading(gpsHeading);
-      } else if (previous && distanceMeters(previous, next) >= 4) {
-        setOwnHeading(bearingBetween(previous, next));
+        setOwnHeading((current) => smoothHeading(current, gpsHeading, 0.2));
+      } else if (!compassIsFresh && previous && distanceMeters(previous, next) >= 4) {
+        setOwnHeading((current) => smoothHeading(current, bearingBetween(previous, next), 0.2));
       }
 
       previousOwnCoordinatesRef.current = next;
@@ -471,6 +659,34 @@ export function MapCanvas({
     },
     [publishOwnPosition],
   );
+
+  // Start an independent compass stream for the entire Focus session. This
+  // effect is keyed by the target identity, not each incoming GPS update.
+  useEffect(() => {
+    if (!followTargetKey) {
+      setCompassStatus("inactive");
+      return;
+    }
+
+    hasCompassRef.current = false;
+    lastCompassReadingAtRef.current = 0;
+    const OrientationApi = (window as unknown as {
+      DeviceOrientationEvent?: DeviceOrientationApi;
+    }).DeviceOrientationEvent;
+    const isNativeAndroid = Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android";
+
+    if (!isNativeAndroid && typeof OrientationApi?.requestPermission === "function") {
+      setCompassStatus("permission-required");
+    } else {
+      void startCompass();
+    }
+
+    return () => {
+      stopCompass();
+      hasCompassRef.current = false;
+      lastCompassReadingAtRef.current = 0;
+    };
+  }, [followTargetKey, startCompass, stopCompass]);
 
   // Initialise Leaflet once. Route and crew markers use separate layers so a
   // crew refresh can never clear an active navigation line.
@@ -729,7 +945,7 @@ export function MapCanvas({
   }, [mapReady, ownCoordinates, followTarget?.id, followTarget?.latitude, followTarget?.longitude]);
 
   // Show a translucent navigation fan in front of the private GPS marker.
-  // Prefer the GPS course; the fallback bearing is inferred from movement.
+  // The absolute compass updates this independently of the GPS location.
   useEffect(() => {
     const L = (window as any).L;
     const map = mapRef.current;
@@ -1152,6 +1368,33 @@ export function MapCanvas({
             )}
           </span>
           {routeStatus === "routing" && <RefreshCw size={14} className="spin" />}
+          {(compassStatus === "permission-required" || compassStatus === "denied") ? (
+            <button
+              type="button"
+              className="follow-compass-enable"
+              onClick={() => void startCompass()}
+              aria-label="Enable device compass"
+            >
+              <Compass size={13} />
+              {compassStatus === "denied" ? "Allow compass" : "Enable compass"}
+            </button>
+          ) : compassStatus === "active" && ownHeading != null ? (
+            <span
+              className="follow-compass-status active"
+              aria-label={`Compass heading ${Math.round(ownHeading)} degrees`}
+              title="Live device compass heading"
+            >
+              <Compass size={13} /> {Math.round(ownHeading)}°
+            </span>
+          ) : compassStatus === "starting" ? (
+            <span className="follow-compass-status" aria-live="polite">
+              <Compass size={13} /> Sensing
+            </span>
+          ) : compassStatus === "unavailable" ? (
+            <span className="follow-compass-status unavailable" title="Using GPS course when movement is detected">
+              <Compass size={13} /> GPS heading
+            </span>
+          ) : null}
           {routeStatus === "error" && (
             <button
               type="button"
