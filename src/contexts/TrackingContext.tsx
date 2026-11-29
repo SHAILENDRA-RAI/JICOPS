@@ -109,6 +109,8 @@ export function TrackingProvider({ children }: PropsWithChildren) {
       const permission = await requestForegroundLocationPermission();
       const granted = typeof permission === "string" ? permission === "granted" : permission.location === "granted" || permission.coarseLocation === "granted";
       if (!granted) throw new Error("Location permission was not granted.");
+      const initialSignal = await getCurrentLocation();
+      await queueSignal(initialSignal);
       await initializeOfflineStore();
       await offlineStore.setMeta("locationSharing", "true");
       await offlineStore.setMeta("backgroundTracking", "false");
