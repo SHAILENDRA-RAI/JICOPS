@@ -1,0 +1,246 @@
+/* JICOPS member card improvements */
+.member-heading-copy {
+  min-width: 0;
+  padding-right: 26px;
+}
+
+.member-heading-copy h2 {
+  overflow-wrap: anywhere;
+}
+
+.member-sheet .member-number {
+  display: inline-block;
+}
+
+.member-sheet .quick-actions.member-quick-actions {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.member-sheet .quick-actions button:disabled {
+  cursor: not-allowed;
+  opacity: .48;
+}
+
+.member-sheet .quick-actions button:disabled:hover {
+  background: #18181e;
+}
+
+.member-meetup-button {
+  min-height: 38px;
+  padding: 0 5px;
+}
+
+.member-meetup-button svg:first-child {
+  color: var(--orange);
+}
+
+.member-profile-details {
+  margin-top: 17px;
+  padding: 15px;
+  border: 1px solid #303038;
+  border-radius: 13px;
+  background: #121218;
+}
+
+.member-profile-details-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  color: #f5a16f;
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+
+.member-profile-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 9px 0;
+  border-top: 1px solid #292930;
+}
+
+.member-profile-row > span,
+.member-profile-bio > span {
+  flex: 0 0 38%;
+  color: #85858e;
+  font-size: 8px;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+.member-profile-row > b,
+.member-profile-row > a {
+  min-width: 0;
+  color: #f4f4f6;
+  font-size: 9px;
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.member-profile-row > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #f5a16f;
+  text-decoration: none;
+}
+
+.member-profile-bio {
+  padding: 11px 0 3px;
+  border-top: 1px solid #292930;
+}
+
+.member-profile-bio p {
+  margin-top: 7px;
+  color: #d3d3d8;
+  font-size: 10px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.member-profile-privacy {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin-top: 12px;
+  color: #777781;
+  font-size: 8px;
+  line-height: 1.5;
+}
+
+.member-profile-privacy svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: #f4c75e;
+}
+
+.member-focus-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 13px;
+  padding: 11px 12px;
+  border: 1px solid #563a2c;
+  border-radius: 10px;
+  background: #1d1715;
+}
+
+.member-focus-pulse {
+  flex: 0 0 7px;
+  width: 7px;
+  height: 7px;
+  margin-top: 3px;
+  border-radius: 50%;
+  background: #ff824d;
+  box-shadow: 0 0 11px #ff824d;
+  animation: jicopsFocusPulse 1.7s ease-in-out infinite;
+}
+
+.member-focus-note > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.member-focus-note b {
+  color: #fff;
+  font-size: 9px;
+}
+
+.member-focus-note small {
+  color: #b7a9a4;
+  font-size: 8px;
+  line-height: 1.5;
+}
+
+@keyframes jicopsFocusPulse {
+  50% { opacity: .35; transform: scale(.78); }
+}
+
+/* Live route status chip */
+.follow-route-chip {
+  position: absolute;
+  z-index: 12;
+  top: 88px;
+  right: 18px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(330px, calc(100% - 36px));
+  min-height: 52px;
+  padding: 10px 13px;
+  border: 1px solid #424047;
+  border-radius: 13px;
+  background: #0c0d12ed;
+  color: #fff;
+  box-shadow: 0 10px 28px #0008;
+  backdrop-filter: blur(14px);
+  pointer-events: none;
+}
+
+.follow-route-chip > svg:first-child {
+  flex: 0 0 auto;
+  color: #ff824d;
+}
+
+.follow-route-chip > span {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.follow-route-chip b {
+  font-size: 9px;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+.follow-route-chip small {
+  color: #a2a2ac;
+  font-size: 8px;
+  line-height: 1.35;
+}
+
+.follow-route-chip.ready {
+  border-color: #3b765d;
+}
+
+.follow-route-chip.error {
+  border-color: #8c4b4b;
+}
+
+.follow-route-chip.fallback {
+  border-color: #7a693d;
+}
+
+@media (max-width: 760px) {
+  .follow-route-chip {
+    top: 72px;
+    right: 12px;
+    width: min(310px, calc(100% - 24px));
+    min-height: 48px;
+    padding: 8px 10px;
+  }
+
+  .member-profile-row {
+    gap: 9px;
+  }
+
+  .member-profile-row > span {
+    flex-basis: 42%;
+  }
+}
+
+@media (min-width: 761px) {
+  .sense-page .map-topbar {
+    grid-template-columns: 240px minmax(240px, 500px);
+  }
+}
