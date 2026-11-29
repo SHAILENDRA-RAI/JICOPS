@@ -36,15 +36,15 @@ type CrewRow = {
   } | null;
 };
 
-function avatarUrl(path: string | null, fallback: number) {
+function avatarUrl(path: string | null) {
   if (!path) {
-    return `https://i.pravatar.cc/240?img=${(fallback % 60) + 1}`;
+    return Promise.resolve("");
   }
 
   return supabase.storage
     .from("profile-photos")
     .createSignedUrl(path, 3600)
-    .then(({ data }) => data?.signedUrl);
+    .then(({ data }) => data?.signedUrl ?? "");
 }
 
 export async function getMembership(userId: string) {
@@ -132,6 +132,12 @@ export async function listCrew(groupId: string): Promise<Member[]> {
           ? "stale"
           : "live";
 
+      const canShowLocation = Boolean(
+        position?.sharing_enabled &&
+        position.latitude != null &&
+        position.longitude != null
+      );
+
       const currentActivity = activity.get(row.profile_id);
       const name = profile?.full_name || `Crew Member ${index + 1}`;
 
@@ -153,21 +159,21 @@ export async function listCrew(groupId: string): Promise<Member[]> {
         activityDetail:
           currentActivity?.detail || "Quiet in the neighbourhood",
         sharing,
-        lastSeen: position?.captured_at
+        lastSeen: canShowLocation && position?.captured_at
           ? new Date(position.captured_at).toLocaleTimeString([], {
-              hour: "2-digit",
-              minute: "2-digit",
-            })
-          : "Unavailable",
+             hour: "2-digit",
+             minute: "2-digit",
+           })
+        : "Not sharing",
         distance: "—",
         phone: profile?.contact_visible ? profile.phone || "" : "",
-        photo: (await avatarUrl(profile?.avatar_path || null, index)) || "",
-        latitude: position?.latitude ?? undefined,
-        longitude: position?.longitude ?? undefined,
-        accuracyM: position?.accuracy_m ?? undefined,
-        locationSource: position?.captured_at ? "cloud" : "none",
-        capturedAt: position?.captured_at ?? undefined,
-        receivedAt: position?.updated_at ?? undefined,
+        photo: (await avatarUrl(profile?.avatar_path || null)) || "",
+        latitude: canShowLocation ? position!.latitude : undefined,
+        longitude: canShowLocation ? position!.longitude : undefined,
+        accuracyM: canShowLocation ? position!.accuracy_m ?? undefined : undefined,
+        locationSource: canShowLocation ? "cloud" : "none",
+        capturedAt: canShowLocation ? position!.captured_at ?? undefined : undefined,
+        receivedAt: canShowLocation ? position!.updated_at ?? undefined : undefined,
         x:
           position?.longitude == null
             ? 10 + ((index * 23) % 80)
