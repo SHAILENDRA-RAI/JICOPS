@@ -271,7 +271,7 @@ a { color: inherit; text-decoration: none; }
 
 .registration-page section > p {
   text-align: left;
-
+}
   /* =====================================================
    JICOPS REAL MAP - LEAFLET / OPENSTREETMAP
    ===================================================== */
@@ -563,5 +563,4 @@ a { color: inherit; text-decoration: none; }
   .map-canvas.compact {
     height: 330px;
   }
-}
 }
