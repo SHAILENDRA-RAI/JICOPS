@@ -24,6 +24,8 @@ export type ChatMessage = {
   attachment_size: number | null;
   mentions: string[];
   created_at: string;
+  edited_at: string | null;
+  deleted_for_everyone: boolean;
 };
 
 export async function getOrCreateTeamChat(groupId: string): Promise<string> {
@@ -55,22 +57,32 @@ export async function listChatConversations(groupId: string): Promise<ChatConver
   return (data ?? []) as ChatConversation[];
 }
 
-export async function listChatMessages(conversationId: string): Promise<ChatMessage[]> {
+export async function listChatMessages(conversationId: string, profileId: string): Promise<ChatMessage[]> {
   const { data, error } = await supabase
     .from("chat_messages")
-    .select("id,conversation_id,group_id,sender_id,message_type,body,attachment_path,attachment_mime,attachment_size,mentions,created_at")
+    .select("id,conversation_id,group_id,sender_id,message_type,body,attachment_path,attachment_mime,attachment_size,mentions,created_at,edited_at,deleted_for_everyone")
     .eq("conversation_id", conversationId)
     .order("created_at", { ascending: false })
     .limit(250);
   if (error) throw error;
-  return ((data ?? []) as ChatMessage[]).reverse();
+
+  const rows = (data ?? []) as ChatMessage[];
+  if (!rows.length) return [];
+  const { data: hiddenRows, error: hiddenError } = await supabase
+    .from("chat_message_user_deletions")
+    .select("message_id")
+    .eq("profile_id", profileId)
+    .in("message_id", rows.map((message) => message.id));
+  if (hiddenError) throw hiddenError;
+  const hiddenIds = new Set((hiddenRows ?? []).map((row) => row.message_id as string));
+  return rows.filter((message) => !hiddenIds.has(message.id)).reverse();
 }
 
 export async function listLatestChatMessages(conversationIds: string[]): Promise<ChatMessage[]> {
   if (conversationIds.length === 0) return [];
   const { data, error } = await supabase
     .from("chat_messages")
-    .select("id,conversation_id,group_id,sender_id,message_type,body,attachment_path,attachment_mime,attachment_size,mentions,created_at")
+    .select("id,conversation_id,group_id,sender_id,message_type,body,attachment_path,attachment_mime,attachment_size,mentions,created_at,edited_at,deleted_for_everyone")
     .in("conversation_id", conversationIds)
     .order("created_at", { ascending: false })
     .limit(300);
@@ -104,7 +116,7 @@ export async function insertChatMessage(input: {
       mentions: input.mentions ?? [],
       reply_to_id: input.replyToId ?? null,
     })
-    .select("id,conversation_id,group_id,sender_id,message_type,body,attachment_path,attachment_mime,attachment_size,mentions,created_at")
+    .select("id,conversation_id,group_id,sender_id,message_type,body,attachment_path,attachment_mime,attachment_size,mentions,created_at,edited_at,deleted_for_everyone")
     .single();
   if (error) throw error;
   return data as ChatMessage;
@@ -132,4 +144,52 @@ export async function signChatAttachment(path: string): Promise<string> {
   const { data, error } = await supabase.storage.from("chat-media").createSignedUrl(path, 60 * 60);
   if (error) throw error;
   return data.signedUrl;
+}
+
+
+export async function listPinnedChatMessageIds(conversationId: string): Promise<string[]> {
+  const { data, error } = await supabase
+    .from("chat_message_pins")
+    .select("message_id")
+    .eq("conversation_id", conversationId)
+    .order("pinned_at", { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map((row) => row.message_id as string);
+}
+
+export async function editChatMessage(messageId: string, body: string): Promise<void> {
+  const { error } = await supabase.rpc("jicops_edit_chat_message", {
+    p_message_id: messageId,
+    p_body: body,
+  });
+  if (error) throw error;
+}
+
+export async function hideChatMessageForMe(messageId: string): Promise<void> {
+  const { error } = await supabase.rpc("jicops_hide_chat_message_for_me", {
+    p_message_id: messageId,
+  });
+  if (error) throw error;
+}
+
+export async function deleteChatMessageForEveryone(messageId: string): Promise<string | null> {
+  const { data, error } = await supabase.rpc("jicops_delete_chat_message_for_everyone", {
+    p_message_id: messageId,
+  });
+  if (error) throw error;
+  return typeof data === "string" && data ? data : null;
+}
+
+export async function pinChatMessage(messageId: string): Promise<void> {
+  const { error } = await supabase.rpc("jicops_pin_chat_message", {
+    p_message_id: messageId,
+  });
+  if (error) throw error;
+}
+
+export async function unpinChatMessage(messageId: string): Promise<void> {
+  const { error } = await supabase.rpc("jicops_unpin_chat_message", {
+    p_message_id: messageId,
+  });
+  if (error) throw error;
 }
