@@ -13,6 +13,10 @@ import { getNativeCapabilities, jicopsNative, type NativeTrackingState, type Tra
 const MIN_DISTANCE_M = 20;
 const MAX_INTERVAL_MS = 30_000;
 
+function trackingMetaKey(key: string, userId: string) {
+  return `${key}:${userId}`;
+}
+
 function distanceMeters(a: LocationSignal, b: LocationSignal) {
   const radius = 6_371_000;
   const dLat = (b.latitude - a.latitude) * Math.PI / 180;
@@ -57,6 +61,9 @@ export function TrackingProvider({ children }: PropsWithChildren) {
   const [limitation, setLimitation] = useState<string>();
   const stopRef = useRef<null | (() => void)>(null);
   const lastPublished = useRef<LocationSignal | null>(null);
+  const startRef = useRef<() => Promise<void>>(async () => undefined);
+  const drainNativeRef = useRef<() => Promise<void>>(async () => undefined);
+  const queueSignalRef = useRef<(next: LocationSignal, id?: string) => Promise<void>>(async () => undefined);
 
   const queueSignal = useCallback(async (next: LocationSignal, id?: string) => {
     setSignal(next);
@@ -69,12 +76,17 @@ export function TrackingProvider({ children }: PropsWithChildren) {
   }, [offline]);
 
   const drainNative = useCallback(async () => {
-    if (!user || !membership?.group_id) return;
+    if (!user?.id || !membership?.group_id) return;
     const { samples } = await jicopsNative.drainLocationSamples({ limit: 250 });
     for (const sample of samples) {
-      await queueSignal({ latitude: sample.latitude, longitude: sample.longitude, accuracyM: sample.accuracyM, capturedAt: sample.capturedAt }, sample.id);
+      await queueSignal({
+        latitude: sample.latitude,
+        longitude: sample.longitude,
+        accuracyM: sample.accuracyM,
+        capturedAt: sample.capturedAt,
+      }, sample.id);
     }
-  }, [user, membership?.group_id, queueSignal]);
+  }, [user?.id, membership?.group_id, queueSignal]);
 
   const stop = useCallback(async () => {
     setBusy(true);
@@ -83,38 +95,49 @@ export function TrackingProvider({ children }: PropsWithChildren) {
       stopRef.current = null;
       if (background) await jicopsNative.stopTracking({ revoke: true });
       await initializeOfflineStore();
-      if (user) await offlineStore.removeOperations(["location", "location_state"], user.id);
-      await offlineStore.setMeta("locationSharing", "false");
-      await offlineStore.setMeta("backgroundTracking", "false");
-      if (user && membership?.group_id) await offline.queue("location_state", { enabled: false });
+      if (user?.id) {
+        await offlineStore.removeOperations(["location", "location_state"], user.id);
+        await offlineStore.setMeta(trackingMetaKey("locationSharing", user.id), "false");
+        await offlineStore.setMeta(trackingMetaKey("backgroundTracking", user.id), "false");
+      }
+      if (user?.id && membership?.group_id) await offline.queue("location_state", { enabled: false });
       setSharing(false);
       setBackground(false);
       setNativeState("stopped");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Location sharing could not be stopped cleanly.");
+      throw reason;
     } finally {
       setBusy(false);
     }
-  }, [background, user, membership?.group_id, offline]);
+  }, [background, user?.id, membership?.group_id, offline]);
 
   const start = useCallback(async () => {
-    if (!user || !membership?.group_id || membership.status !== "active") return;
+    if (!user?.id || !membership?.group_id || membership.status !== "active") return;
     setBusy(true);
     setError(null);
     try {
       const permission = await requestForegroundLocationPermission();
-      const granted = typeof permission === "string" ? permission === "granted" : permission.location === "granted" || permission.coarseLocation === "granted";
+      const granted = typeof permission === "string"
+        ? permission === "granted"
+        : permission.location === "granted" || permission.coarseLocation === "granted";
       if (!granted) throw new Error("Location permission was not granted.");
+
       const initialSignal = await getCurrentLocation();
-      await queueSignal(initialSignal);
       await initializeOfflineStore();
-      await offlineStore.setMeta("locationSharing", "true");
-      await offlineStore.setMeta("backgroundTracking", "false");
+      await offlineStore.setMeta(trackingMetaKey("locationSharing", user.id), "true");
+      await offlineStore.setMeta(trackingMetaKey("backgroundTracking", user.id), "false");
+      // Queue the state transition before the first coordinate so a new
+      // session cannot try to publish a location before sharing is enabled.
       await offline.queue("location_state", { enabled: true });
+      await queueSignal(initialSignal);
+
       setSharing(true);
       setBackground(false);
       setNativeState("running");
       stopRef.current?.();
       stopRef.current = await watchForegroundLocation(
-        (next) => void queueSignal(next).catch((reason) => setError(reason instanceof Error ? reason.message : "Unable to save your signal.")),
+        (next) => void queueSignalRef.current(next).catch((reason) => setError(reason instanceof Error ? reason.message : "Unable to save your signal.")),
         setError,
       );
     } catch (reason) {
@@ -123,22 +146,27 @@ export function TrackingProvider({ children }: PropsWithChildren) {
     } finally {
       setBusy(false);
     }
-  }, [user, membership, offline, queueSignal]);
+  }, [user?.id, membership?.group_id, membership?.status, offline.queue, queueSignal]);
 
   const startBackground = useCallback(async (nextProfile: TrackingProfile = profile) => {
-    if (!user || !membership?.group_id || membership.status !== "active") return;
+    if (!user?.id || !membership?.group_id || membership.status !== "active") return;
     setBusy(true);
     setError(null);
     try {
       const capabilities = await getNativeCapabilities();
-      if (!capabilities.backgroundLocation) throw new Error(capabilities.limitation || "Background tracking is not available in this build.");
+      if (!capabilities.backgroundLocation) {
+        throw new Error(capabilities.limitation || "Background tracking is not available in this build.");
+      }
       const permissions = await jicopsNative.requestTrackingPermissions({ background: true });
-      if (!permissions.foreground || !permissions.background) throw new Error("Always/background location permission was not granted.");
+      if (!permissions.foreground || !permissions.background) {
+        throw new Error("Always/background location permission was not granted.");
+      }
+
       stopRef.current?.();
       stopRef.current = null;
       await initializeOfflineStore();
-      await offlineStore.setMeta("locationSharing", "true");
-      await offlineStore.setMeta("backgroundTracking", "true");
+      await offlineStore.setMeta(trackingMetaKey("locationSharing", user.id), "true");
+      await offlineStore.setMeta(trackingMetaKey("backgroundTracking", user.id), "true");
       await offline.queue("location_state", { enabled: true });
       const result = await jicopsNative.startTracking({ profile: nextProfile });
       setProfileState(nextProfile);
@@ -151,11 +179,12 @@ export function TrackingProvider({ children }: PropsWithChildren) {
     } finally {
       setBusy(false);
     }
-  }, [user, membership, offline, profile, drainNative]);
+  }, [user?.id, membership?.group_id, membership?.status, offline.queue, profile, drainNative]);
 
   const pause = useCallback(async () => {
-    if (background) setNativeState((await jicopsNative.pauseTracking()).state);
-    else {
+    if (background) {
+      setNativeState((await jicopsNative.pauseTracking()).state);
+    } else {
       stopRef.current?.();
       stopRef.current = null;
       setNativeState("paused");
@@ -168,41 +197,96 @@ export function TrackingProvider({ children }: PropsWithChildren) {
   }, [background, start]);
 
   const setProfile = useCallback(async (next: TrackingProfile) => {
+    if (!user?.id) return;
+    await initializeOfflineStore();
+    await offlineStore.setMeta(trackingMetaKey("trackingProfile", user.id), next);
     setProfileState(next);
-    await offlineStore.setMeta("trackingProfile", next);
     if (background && nativeState === "running") await startBackground(next);
-  }, [background, nativeState, startBackground]);
+  }, [user?.id, background, nativeState, startBackground]);
+
+  // Keep lifecycle callbacks fresh without tearing down the native event
+  // listeners or foreground GPS watcher on every OfflineContext state change.
+  useEffect(() => { startRef.current = start; }, [start]);
+  useEffect(() => { drainNativeRef.current = drainNative; }, [drainNative]);
+  useEffect(() => { queueSignalRef.current = queueSignal; }, [queueSignal]);
 
   useEffect(() => {
+    let active = true;
+    let locationHandle: { remove: () => Promise<void> } | undefined;
+    let stateHandle: { remove: () => Promise<void> } | undefined;
+
     void getNativeCapabilities().then((capabilities) => {
+      if (!active) return;
       setBackgroundAvailable(capabilities.backgroundLocation);
       setLimitation(capabilities.limitation);
+    }).catch((reason) => {
+      if (active) setError(reason instanceof Error ? reason.message : "Device capabilities could not be checked.");
     });
+
     void initializeOfflineStore().then(async () => {
-      const savedProfile = await offlineStore.getMeta("trackingProfile") as TrackingProfile | undefined;
-      if (savedProfile) setProfileState(savedProfile);
-      if (await offlineStore.getMeta("backgroundTracking") === "true") {
+      if (!active) return;
+      if (!user?.id) return;
+      const preferenceKey = trackingMetaKey("locationSharing", user.id);
+      const savedPreference = await offlineStore.getMeta(preferenceKey);
+      const legacyPreference = await offlineStore.getMeta("locationSharing");
+      if ((savedPreference === undefined || savedPreference === null) && legacyPreference !== undefined && legacyPreference !== null) {
+        // The old preference was device-global and cannot safely be assigned
+        // to this profile. Stop a potentially restored native session and ask
+        // this member to opt in explicitly from My Identity.
+        await offlineStore.setMeta(preferenceKey, "false");
+        await offlineStore.setMeta(trackingMetaKey("backgroundTracking", user.id), "false");
+        await jicopsNative.stopTracking({ revoke: true }).catch(() => undefined);
+        if (active) {
+          setSharing(false);
+          setBackground(false);
+          setNativeState("stopped");
+        }
+        return;
+      }
+
+      const savedProfile = await offlineStore.getMeta(trackingMetaKey("trackingProfile", user.id)) as TrackingProfile | undefined;
+      if (savedProfile && active) setProfileState(savedProfile);
+
+      if (await offlineStore.getMeta(trackingMetaKey("backgroundTracking", user.id)) === "true") {
         const status = await jicopsNative.getTrackingStatus().catch(() => null);
+        if (!active) return;
         if (status?.state === "running" || status?.state === "paused") {
           setSharing(true);
           setBackground(true);
           setNativeState(status.state);
-          await drainNative();
+          await drainNativeRef.current();
         }
-      } else if (await offlineStore.getMeta("locationSharing") === "true" && !stopRef.current) {
-        await start();
+      } else if (await offlineStore.getMeta(trackingMetaKey("locationSharing", user.id)) === "true" && active && !stopRef.current) {
+        await startRef.current();
       }
+    }).catch((reason) => {
+      if (active) setError(reason instanceof Error ? reason.message : "Saved tracking state could not be restored.");
     });
-    let locationHandle: { remove: () => Promise<void> } | undefined;
-    let stateHandle: { remove: () => Promise<void> } | undefined;
-    void jicopsNative.addListener("locationSample", () => void drainNative()).then((handle) => { locationHandle = handle; }).catch(() => undefined);
-    void jicopsNative.addListener("trackingStateChanged", ({ state }) => setNativeState(state)).then((handle) => { stateHandle = handle; }).catch(() => undefined);
+
+    void jicopsNative.addListener("locationSample", () => {
+      void drainNativeRef.current().catch((reason) => {
+        if (active) setError(reason instanceof Error ? reason.message : "Native location samples could not be synced locally.");
+      });
+    }).then((handle) => {
+      if (active) locationHandle = handle;
+      else void handle.remove();
+    }).catch(() => undefined);
+
+    void jicopsNative.addListener("trackingStateChanged", ({ state }) => {
+      if (active) setNativeState(state);
+    }).then((handle) => {
+      if (active) stateHandle = handle;
+      else void handle.remove();
+    }).catch(() => undefined);
+
     return () => {
+      active = false;
       stopRef.current?.();
+      stopRef.current = null;
       void locationHandle?.remove();
       void stateHandle?.remove();
     };
-  }, [start, drainNative]);
+  }, [user?.id, membership?.group_id, membership?.status]);
 
   useEffect(() => {
     if (!user && background) {
@@ -212,9 +296,13 @@ export function TrackingProvider({ children }: PropsWithChildren) {
         setNativeState("stopped");
       });
     }
-  }, [user, background]);
+  }, [user?.id, background]);
 
-  const value = useMemo(() => ({ sharing, background, nativeState, profile, signal, error, busy, backgroundAvailable, limitation, start, startBackground, pause, resume, stop, setProfile }), [sharing, background, nativeState, profile, signal, error, busy, backgroundAvailable, limitation, start, startBackground, pause, resume, stop, setProfile]);
+  const value = useMemo(() => ({
+    sharing, background, nativeState, profile, signal, error, busy,
+    backgroundAvailable, limitation, start, startBackground, pause, resume, stop, setProfile,
+  }), [sharing, background, nativeState, profile, signal, error, busy, backgroundAvailable, limitation, start, startBackground, pause, resume, stop, setProfile]);
+
   return <TrackingContext.Provider value={value}>{children}</TrackingContext.Provider>;
 }
 
