@@ -1,0 +1,115 @@
+/* Optional list layout for the existing crew cards. Grid mode remains unchanged. */
+.member-grid.list-view {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.member-grid.list-view .member-card {
+  display: grid;
+  grid-template-columns: 64px minmax(90px, 0.7fr) minmax(120px, 1fr) minmax(160px, 1.2fr) minmax(130px, 0.9fr);
+  align-items: center;
+  gap: 12px 18px;
+  min-height: 112px;
+  padding: 15px 18px;
+}
+
+.member-grid.list-view .member-card-top {
+  grid-row: 1 / span 3;
+  align-self: center;
+}
+
+.member-grid.list-view .member-card-top .avatar {
+  width: 48px;
+  height: 48px;
+}
+
+.member-grid.list-view .member-card-top .member-state {
+  display: none;
+}
+
+.member-grid.list-view .member-number,
+.member-grid.list-view .member-card h3,
+.member-grid.list-view .member-card .college,
+.member-grid.list-view .activity-line,
+.member-grid.list-view .member-card-footer {
+  margin: 0;
+}
+
+.member-grid.list-view .member-card h3 {
+  grid-column: 2;
+  align-self: end;
+}
+
+.member-grid.list-view .member-number {
+  grid-column: 2;
+  align-self: start;
+}
+
+.member-grid.list-view .member-card .college {
+  grid-column: 3;
+}
+
+.member-grid.list-view .activity-line {
+  grid-column: 4;
+}
+
+.member-grid.list-view .member-card-footer {
+  grid-column: 5;
+  grid-row: 1;
+  border-top: 0;
+  padding-top: 0;
+}
+
+@media (max-width: 900px) {
+  .member-grid.list-view .member-card {
+    grid-template-columns: 54px minmax(0, 1fr) auto;
+    gap: 8px 12px;
+  }
+
+  .member-grid.list-view .member-card-top {
+    grid-column: 1;
+    grid-row: 1 / span 3;
+  }
+
+  .member-grid.list-view .member-number,
+  .member-grid.list-view .member-card h3,
+  .member-grid.list-view .member-card .college,
+  .member-grid.list-view .activity-line {
+    grid-column: 2;
+  }
+
+  .member-grid.list-view .member-card-footer {
+    grid-column: 3;
+    grid-row: 1 / span 3;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+}
+
+@media (max-width: 560px) {
+  .member-grid.list-view .member-card {
+    grid-template-columns: 48px minmax(0, 1fr);
+  }
+
+  .member-grid.list-view .member-card-top {
+    grid-column: 1;
+    grid-row: 1 / span 4;
+  }
+
+  .member-grid.list-view .member-card-footer {
+    grid-column: 2;
+    grid-row: auto;
+    flex-direction: row;
+    align-items: center;
+  }
+}
+
+.crew-view-switch {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.crew-view-switch .tool-button.active {
+  border-color: var(--blue, #5a8dff);
+  color: var(--blue, #5a8dff);
+}
