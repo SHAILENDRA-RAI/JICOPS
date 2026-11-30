@@ -68,6 +68,13 @@ function optionalHttpUrl(value: string, label: string) {
   return parsed.toString();
 }
 
+function validateFullName(value: string) {
+  const fullName = value.trim();
+  if (fullName.length < 2) throw new Error("Enter your full name (at least 2 characters).");
+  if (fullName.length > 100) throw new Error("Your name must be 100 characters or fewer.");
+  return fullName;
+}
+
 export async function ensureJicopsRegistration() {
   const { data, error } = await supabase.rpc("ensure_jicops_registration");
   if (error) throw error;
@@ -87,13 +94,49 @@ export async function getRegistrationProfile(userId: string) {
   return data as RegistrationProfile | null;
 }
 
+/**
+ * The pre-approval onboarding form deliberately does not collect a phone
+ * number. ContactRequired/ProfileEditor collects and validates it after
+ * membership approval. Keeping this write separate prevents the onboarding
+ * form from calling saveRegistrationProfile with missing phone/social fields.
+ */
+export async function saveOnboardingProfile(
+  userId: string,
+  fields: Pick<ProfileFields, "full_name" | "college" | "department" | "bio">
+) {
+  const fullName = validateFullName(fields.full_name);
+  const now = new Date().toISOString();
+
+  const { error } = await supabase
+    .from("profiles")
+    .update({
+      full_name: fullName,
+      college: fields.college.trim() || null,
+      department: fields.department.trim() || null,
+      bio: fields.bio.trim() || null,
+      onboarding_completed_at: now,
+      onboarding_skipped_at: null,
+      updated_at: now,
+    })
+    .eq("id", userId);
+
+  if (error) throw error;
+
+  const { error: metadataError } = await supabase.auth.updateUser({
+    data: { full_name: fullName },
+  });
+  if (metadataError) throw metadataError;
+}
+
+/**
+ * Full profile save is used by My Identity and the mandatory contact screen.
+ * A verified, reachable contact number remains required for active crew access.
+ */
 export async function saveRegistrationProfile(userId: string, fields: ProfileFields) {
-  const fullName = fields.full_name.trim();
+  const fullName = validateFullName(fields.full_name);
   const phone = fields.phone.trim();
   const phoneDigits = phone.replace(/\D/g, "");
 
-  if (fullName.length < 2) throw new Error("Enter your full name (at least 2 characters).");
-  if (fullName.length > 100) throw new Error("Your name must be 100 characters or fewer.");
   if (phoneDigits.length < 10 || phoneDigits.length > 15) {
     throw new Error("Enter a valid contact number with 10 to 15 digits.");
   }
@@ -105,6 +148,7 @@ export async function saveRegistrationProfile(userId: string, fields: ProfileFie
     portfolio_url: optionalHttpUrl(fields.portfolio_url, "portfolio"),
   };
 
+  const now = new Date().toISOString();
   const { error } = await supabase
     .from("profiles")
     .update({
@@ -115,9 +159,9 @@ export async function saveRegistrationProfile(userId: string, fields: ProfileFie
       bio: fields.bio.trim() || null,
       ...socialLinks,
       contact_visible: true,
-      onboarding_completed_at: new Date().toISOString(),
+      onboarding_completed_at: now,
       onboarding_skipped_at: null,
-      updated_at: new Date().toISOString(),
+      updated_at: now,
     })
     .eq("id", userId);
 
