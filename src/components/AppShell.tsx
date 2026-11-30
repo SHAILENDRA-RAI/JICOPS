@@ -26,10 +26,9 @@ const nav = [
 const mobileNav = [...nav, { to: "/app/operations", label: "Control", icon: Shield }];
 
 /**
- * New active members default to location sharing ON. The operating system
- * still asks the user to grant foreground-location permission. The per-user
- * device flag prevents repeated prompts; a manual Stop stores "false" and is
- * respected on later visits.
+ * New active members default to location sharing ON only on a device with no
+ * legacy preference. Preferences are now scoped to the signed-in profile so
+ * one member's explicit OFF choice cannot silently carry into another account.
  */
 function DefaultLocationSharing() {
   const { user, membership } = useAuth();
@@ -43,15 +42,27 @@ function DefaultLocationSharing() {
       try {
         await initializeOfflineStore();
         const handledKey = `locationDefaultHandled:${user!.id}`;
+        const preferenceKey = `locationSharing:${user!.id}`;
         if (await offlineStore.getMeta(handledKey) === "true") return;
 
-        const existingPreference = await offlineStore.getMeta("locationSharing");
-        await offlineStore.setMeta(handledKey, "true");
-
-        // Existing explicit ON/OFF choices are never overwritten.
-        if (existingPreference === undefined || existingPreference === null) {
-          if (active && !tracking.sharing && !tracking.busy) await tracking.start();
+        const existingPreference = await offlineStore.getMeta(preferenceKey);
+        if (existingPreference !== undefined && existingPreference !== null) {
+          await offlineStore.setMeta(handledKey, "true");
+          return;
         }
+
+        // The previous app version stored one device-global preference. It
+        // cannot be safely attributed to the currently signed-in member, so
+        // migrate conservatively to OFF and require that member to opt in.
+        const legacyPreference = await offlineStore.getMeta("locationSharing");
+        if (legacyPreference !== undefined && legacyPreference !== null) {
+          await offlineStore.setMeta(preferenceKey, "false");
+          await offlineStore.setMeta(handledKey, "true");
+          return;
+        }
+
+        await offlineStore.setMeta(handledKey, "true");
+        if (active && !tracking.sharing && !tracking.busy) await tracking.start();
       } catch (reason) {
         console.warn("JICOPS default location setup did not complete:", reason);
       }
