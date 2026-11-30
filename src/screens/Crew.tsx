@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Grid2X2, List, MapPin, MessageCircle, Phone, Search, Star } from "lucide-react";
+import { useNavigate } from "react-router";
 import { MemberSheet } from "../components/MemberSheet";
 import { Avatar, Eyebrow, StatusDot } from "../components/ui";
 import type { Member, SharingState } from "../types";
@@ -14,6 +15,7 @@ const filters: Array<{ id: "all" | SharingState; label: string }> = [
 ];
 
 export function Crew() {
+  const navigate = useNavigate();
   const { crew: members, loading, error, refresh } = useCrew();
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | SharingState>("all");
@@ -39,17 +41,27 @@ export function Crew() {
     });
   }, [members, query, filter]);
 
+  function openChat(member?: Member) {
+    setSelected(null);
+    navigate("/app/chat", { state: member?.profileId ? { openProfileId: member.profileId } : null });
+  }
+
   return (
     <div className="page crew-page">
-      <header className="page-heading">
+      <header className="page-heading crew-page-heading">
         <div>
           <Eyebrow>The crew · {members.length} authorised members</Eyebrow>
           <h1>meet the <em>people.</em></h1>
           <p>Search the active group directory and open a member card for available actions.</p>
         </div>
-        <div className="crew-count">
-          <b>{members.filter((member) => member.sharing === "live").length}</b>
-          <span>fresh location signals</span>
+        <div className="crew-heading-actions">
+          <div className="crew-count">
+            <b>{members.filter((member) => member.sharing === "live").length}</b>
+            <span>fresh location signals</span>
+          </div>
+          <button type="button" className="crew-chat-cta" onClick={() => openChat()}>
+            <MessageCircle size={17} /> CHAT <span>↗</span>
+          </button>
         </div>
       </header>
 
@@ -109,10 +121,8 @@ export function Crew() {
             <div className="member-card-footer">
               <span><MapPin /> {member.sharing === "paused" ? "Off radar" : member.sharing === "stale" ? "Last signal" : member.distance || "Location active"}</span>
               <div>
-                {member.phone && <>
-                  <a href={`tel:${member.phone.trim().replace(/[^0-9+*#,;]/g, "")}`} onClick={(event) => event.stopPropagation()} aria-label={`Call ${member.name}`}><Phone /></a>
-                  <a href={`https://wa.me/${member.phone.replace(/\D/g, "")}`} onClick={(event) => event.stopPropagation()} target="_blank" rel="noreferrer" aria-label={`Message ${member.name} on WhatsApp`}><MessageCircle /></a>
-                </>}
+                {member.phone && <a href={`tel:${member.phone.trim().replace(/[^0-9+*#,;]/g, "")}`} onClick={(event) => event.stopPropagation()} aria-label={`Call ${member.name}`}><Phone /></a>}
+                {member.profileId && <button type="button" className="crew-card-chat" onClick={(event) => { event.stopPropagation(); openChat(member); }} aria-label={`Chat with ${member.name}`} title={`Chat with ${member.name}`}><MessageCircle /></button>}
               </div>
             </div>
           </article>
