@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { useLocation } from "react-router";
 import {
   ArrowLeft,
   AtSign,
@@ -8,6 +8,13 @@ import {
   LoaderCircle,
   MessageCircle,
   Mic,
+  MoreHorizontal,
+  Pencil,
+  Pin,
+  PinOff,
+  Trash2,
+  Link2,
+  ExternalLink,
   Search,
   Send,
   Smile,
@@ -22,6 +29,12 @@ import {
   getOrCreateDirectChat,
   getOrCreateTeamChat,
   insertChatMessage,
+  listPinnedChatMessageIds,
+  editChatMessage,
+  hideChatMessageForMe,
+  deleteChatMessageForEveryone,
+  pinChatMessage,
+  unpinChatMessage,
   listChatConversations,
   listChatMessages,
   listLatestChatMessages,
@@ -58,8 +71,9 @@ function formatConversationTime(value?: string) {
     : new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short" }).format(date);
 }
 
-function previewText(preview?: LatestPreview) {
+function previewText(preview?: LatestPreview & { deleted_for_everyone?: boolean }) {
   if (!preview) return "Start the conversation";
+  if (preview.deleted_for_everyone) return "Message deleted";
   if (preview.message_type === "image") return "📷 Photo";
   if (preview.message_type === "audio") return "🎤 Voice note";
   if (preview.message_type === "sticker") return "✨ Sticker";
@@ -81,6 +95,39 @@ function renderMentionText(text: string, members: Member[]) {
   );
 }
 
+function renderLinkedText(value: string, members: Member[]) {
+  const parts = value.split(/(https?:\/\/[^\s<>]+)/gi);
+  return parts.map((part, index) => {
+    if (!/^https?:\/\//i.test(part)) return renderMentionText(part, members);
+    let href = part;
+    let trailing = "";
+    while (/[.,!?;:]$/.test(href)) {
+      trailing = href.slice(-1) + trailing;
+      href = href.slice(0, -1);
+    }
+    try {
+      const parsed = new URL(href);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return part;
+      return <span key={`${index}-${href}`}><a className="chat-inline-link" href={parsed.href} target="_blank" rel="noopener noreferrer">{href}</a>{trailing}</span>;
+    } catch {
+      return part;
+    }
+  });
+}
+
+function linkPreview(value: string | null) {
+  const match = value?.match(/https?:\/\/[^\s<>]+/i)?.[0];
+  if (!match) return null;
+  const href = match.replace(/[.,!?;:]+$/, "");
+  try {
+    const parsed = new URL(href);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return { href: parsed.href, domain: parsed.hostname.replace(/^www\./, "") };
+  } catch {
+    return null;
+  }
+}
+
 function memberForConversation(conversation: ChatConversation, userId: string | undefined, members: Member[]) {
   if (conversation.kind === "group") return null;
   const otherId = conversation.member_a === userId ? conversation.member_b : conversation.member_a;
@@ -88,7 +135,6 @@ function memberForConversation(conversation: ChatConversation, userId: string | 
 }
 
 export function Chat() {
-  const navigate = useNavigate();
   const location = useLocation();
   const { user, membership } = useAuth();
   const { crew: members } = useCrew();
@@ -113,6 +159,11 @@ export function Chat() {
   const [recording, setRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [feedback, setFeedback] = useState("");
+  const [pinnedMessageIds, setPinnedMessageIds] = useState<string[]>([]);
+  const [activeMessageMenu, setActiveMessageMenu] = useState<string | null>(null);
+  const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
+  const [editingMessageBody, setEditingMessageBody] = useState("");
+  const [messageActionBusy, setMessageActionBusy] = useState(false);
 
   const messageEndRef = useRef<HTMLDivElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -148,9 +199,13 @@ export function Chat() {
     const requestId = ++messageRequestRef.current;
     setMessagesLoading(true);
     try {
-      const rows = await listChatMessages(conversationId);
+      const [rows, pinnedIds] = await Promise.all([
+        listChatMessages(conversationId, userId || ""),
+        listPinnedChatMessageIds(conversationId),
+      ]);
       if (requestId !== messageRequestRef.current || selectedIdRef.current !== conversationId) return;
       setMessages(rows);
+      setPinnedMessageIds(pinnedIds);
       const attachmentRows = rows.filter((message) => message.attachment_path);
       const links = await Promise.all(attachmentRows.map(async (message) => {
         try {
@@ -169,7 +224,7 @@ export function Chat() {
     } finally {
       if (requestId === messageRequestRef.current) setMessagesLoading(false);
     }
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
     if (!groupId || !userId || membership?.status !== "active") return;
@@ -210,7 +265,7 @@ export function Chat() {
         filter: `group_id=eq.${groupId}`,
       }, () => void refreshConversations())
       .on("postgres_changes", {
-        event: "INSERT",
+        event: "*",
         schema: "public",
         table: "chat_messages",
         filter: `group_id=eq.${groupId}`,
@@ -223,13 +278,16 @@ export function Chat() {
     messageRequestRef.current += 1;
     setMessages([]);
     setSignedFiles({});
+    setPinnedMessageIds([]);
+    setActiveMessageMenu(null);
+    setEditingMessageId(null);
     if (!selectedId) return;
     void loadMessages(selectedId);
 
     const channel = supabase
       .channel(`jicops-chat-${selectedId}`)
       .on("postgres_changes", {
-        event: "INSERT",
+        event: "*",
         schema: "public",
         table: "chat_messages",
         filter: `conversation_id=eq.${selectedId}`,
@@ -238,9 +296,21 @@ export function Chat() {
         void refreshConversations();
       })
       .subscribe();
+    const pinChannel = supabase
+      .channel(`jicops-chat-pins-${selectedId}`)
+      .on("postgres_changes", {
+        event: "*",
+        schema: "public",
+        table: "chat_message_pins",
+        filter: `conversation_id=eq.${selectedId}`,
+      }, () => {
+        void listPinnedChatMessageIds(selectedId).then(setPinnedMessageIds).catch(() => undefined);
+      })
+      .subscribe();
 
     return () => {
       void supabase.removeChannel(channel);
+      void supabase.removeChannel(pinChannel);
     };
   }, [selectedId, userId, loadMessages, refreshConversations]);
 
@@ -352,6 +422,83 @@ export function Chat() {
       setFeedback(reason instanceof Error ? reason.message : "Sticker could not be sent.");
     } finally {
       setSending(false);
+    }
+  }
+
+  async function saveMessageEdit(messageId: string) {
+    const nextBody = editingMessageBody.trim();
+    if (!nextBody || messageActionBusy) return;
+    setMessageActionBusy(true);
+    setFeedback("");
+    try {
+      await editChatMessage(messageId, nextBody);
+      setEditingMessageId(null);
+      setEditingMessageBody("");
+      setActiveMessageMenu(null);
+      if (selectedIdRef.current) await loadMessages(selectedIdRef.current);
+      void refreshConversations();
+    } catch (reason) {
+      setFeedback(reason instanceof Error ? reason.message : "Message could not be edited.");
+    } finally {
+      setMessageActionBusy(false);
+    }
+  }
+
+  async function deleteMessageForMe(messageId: string) {
+    if (messageActionBusy) return;
+    setMessageActionBusy(true);
+    setFeedback("");
+    try {
+      await hideChatMessageForMe(messageId);
+      setMessages((current) => current.filter((message) => message.id !== messageId));
+      setPinnedMessageIds((current) => current.filter((id) => id !== messageId));
+      setActiveMessageMenu(null);
+    } catch (reason) {
+      setFeedback(reason instanceof Error ? reason.message : "Message could not be removed from your chat.");
+    } finally {
+      setMessageActionBusy(false);
+    }
+  }
+
+  async function deleteMessageForAll(message: ChatMessage) {
+    if (messageActionBusy) return;
+    const confirmed = window.confirm("Delete this message for everyone in this conversation?");
+    if (!confirmed) return;
+    setMessageActionBusy(true);
+    setFeedback("");
+    try {
+      const attachmentPath = await deleteChatMessageForEveryone(message.id);
+      if (attachmentPath) {
+        const { error } = await supabase.storage.from("chat-media").remove([attachmentPath]);
+        if (error) console.warn("Chat attachment cleanup failed:", error.message);
+      }
+      setActiveMessageMenu(null);
+      if (selectedIdRef.current) await loadMessages(selectedIdRef.current);
+      void refreshConversations();
+    } catch (reason) {
+      setFeedback(reason instanceof Error ? reason.message : "Message could not be deleted for everyone.");
+    } finally {
+      setMessageActionBusy(false);
+    }
+  }
+
+  async function toggleMessagePin(messageId: string) {
+    if (messageActionBusy) return;
+    setMessageActionBusy(true);
+    setFeedback("");
+    try {
+      if (pinnedMessageIds.includes(messageId)) {
+        await unpinChatMessage(messageId);
+        setPinnedMessageIds((current) => current.filter((id) => id !== messageId));
+      } else {
+        await pinChatMessage(messageId);
+        setPinnedMessageIds((current) => [messageId, ...current.filter((id) => id !== messageId)]);
+      }
+      setActiveMessageMenu(null);
+    } catch (reason) {
+      setFeedback(reason instanceof Error ? reason.message : "Pin status could not be updated.");
+    } finally {
+      setMessageActionBusy(false);
     }
   }
 
@@ -504,6 +651,9 @@ export function Chat() {
   const mentionMatches = mentionQuery === null || !selectedIsGroup
     ? []
     : members.filter((member) => member.profileId && member.profileId !== userId && member.name.toLowerCase().includes(mentionQuery)).slice(0, 6);
+  const pinnedMessage = [...messages].reverse().find((message) =>
+    pinnedMessageIds.includes(message.id) && !message.deleted_for_everyone
+  ) || null;
 
   return (
     <div className={`page chat-page ${selectedId ? "has-active-chat" : ""}`}>
@@ -577,6 +727,19 @@ export function Chat() {
                 <div className="chat-window-actions"><span className="chat-live-status"><i /> REAL-TIME</span></div>
               </header>
 
+              {pinnedMessage && (
+                <button
+                  type="button"
+                  className="chat-pinned-banner"
+                  onClick={() => document.getElementById(`chat-message-${pinnedMessage.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" })}
+                  title="Jump to pinned message"
+                >
+                  <Pin size={14} />
+                  <span><b>Pinned message</b><small>{pinnedMessage.body || (pinnedMessage.message_type === "image" ? "Photo" : pinnedMessage.message_type === "audio" ? "Voice note" : "Sticker")}</small></span>
+                  <ExternalLink size={13} />
+                </button>
+              )}
+
               <div className="chat-messages" aria-live="polite">
                 <div className="chat-date-divider"><span>JICOPS · CREW CHAT</span></div>
                 {messagesLoading && <div className="chat-message-loading"><LoaderCircle className="spin" size={18} /> Loading messages…</div>}
@@ -586,23 +749,69 @@ export function Chat() {
                 {messages.map((message) => {
                   const mine = message.sender_id === userId;
                   const sender = members.find((member) => member.profileId === message.sender_id);
+                  const preview = linkPreview(message.body);
                   return (
-                    <article className={`chat-message ${mine ? "mine" : "theirs"} ${message.message_type === "sticker" ? "sticker-message" : ""}`} key={message.id}>
+                    <article
+                      id={`chat-message-${message.id}`}
+                      className={`chat-message ${mine ? "mine" : "theirs"} ${message.message_type === "sticker" ? "sticker-message" : ""} ${message.deleted_for_everyone ? "deleted-message" : ""}`}
+                      key={message.id}
+                    >
                       {!mine && selectedIsGroup && <span className="chat-message-sender">{sender?.name || "Crew member"}</span>}
                       <div className="chat-bubble">
-                        {message.message_type === "sticker" ? (
+                        {!message.deleted_for_everyone && (
+                          <div className="chat-message-toolbar">
+                            <button
+                              type="button"
+                              className="chat-message-menu-trigger"
+                              onClick={() => setActiveMessageMenu((current) => current === message.id ? null : message.id)}
+                              aria-label="Message actions"
+                              aria-expanded={activeMessageMenu === message.id}
+                            ><MoreHorizontal size={16} /></button>
+                            {activeMessageMenu === message.id && (
+                              <div className="chat-message-menu" role="menu">
+                                {mine && message.message_type === "text" && (
+                                  <button type="button" role="menuitem" onClick={() => { setEditingMessageId(message.id); setEditingMessageBody(message.body || ""); setActiveMessageMenu(null); }}><Pencil size={14} /> Edit message</button>
+                                )}
+                                <button type="button" role="menuitem" onClick={() => void toggleMessagePin(message.id)}>
+                                  {pinnedMessageIds.includes(message.id) ? <PinOff size={14} /> : <Pin size={14} />}
+                                  {pinnedMessageIds.includes(message.id) ? "Unpin message" : "Pin message"}
+                                </button>
+                                <button type="button" role="menuitem" onClick={() => void deleteMessageForMe(message.id)} disabled={messageActionBusy}><Trash2 size={14} /> Delete for me</button>
+                                {mine && <button type="button" role="menuitem" className="danger" onClick={() => void deleteMessageForAll(message)} disabled={messageActionBusy}><Trash2 size={14} /> Delete for everyone</button>}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                        {message.deleted_for_everyone ? (
+                          <p className="chat-deleted-copy">This message was deleted.</p>
+                        ) : message.message_type === "sticker" ? (
                           <div className="chat-sticker-display" aria-label="Sticker">{message.body}</div>
                         ) : message.message_type === "image" ? (
                           <>
                             {signedFiles[message.id] ? <a className="chat-image-link" href={signedFiles[message.id]} target="_blank" rel="noreferrer"><img className="chat-image-attachment" src={signedFiles[message.id]} alt={message.body || "Shared image"} loading="lazy" /></a> : <span className="chat-attachment-placeholder">Loading photo…</span>}
-                            {message.body && <p>{message.body}</p>}
+                            {message.body && <p>{renderLinkedText(message.body, members)}</p>}
                           </>
                         ) : message.message_type === "audio" ? (
                           <div className="chat-audio-message"><span className="chat-audio-icon"><Mic size={16} /></span><div><b>Voice note</b>{signedFiles[message.id] ? <audio controls preload="metadata" src={signedFiles[message.id]} /> : <small>Preparing audio…</small>}</div></div>
+                        ) : editingMessageId === message.id ? (
+                          <div className="chat-edit-composer">
+                            <textarea value={editingMessageBody} maxLength={10000} onChange={(event) => setEditingMessageBody(event.target.value)} aria-label="Edit message" />
+                            <div><button type="button" onClick={() => { setEditingMessageId(null); setEditingMessageBody(""); }} disabled={messageActionBusy}>Cancel</button><button type="button" className="save" onClick={() => void saveMessageEdit(message.id)} disabled={messageActionBusy || !editingMessageBody.trim()}>{messageActionBusy ? "Saving…" : "Save edit"}</button></div>
+                          </div>
                         ) : (
-                          <p>{renderMentionText(message.body || "", members)}</p>
+                          <>
+                            <p>{renderLinkedText(message.body || "", members)}</p>
+                            {preview && (
+                              <a className="chat-link-preview" href={preview.href} target="_blank" rel="noopener noreferrer">
+                                <span><Link2 size={15} /></span>
+                                <span><b>{preview.domain}</b><small>{preview.href}</small></span>
+                                <ExternalLink size={13} />
+                              </a>
+                            )}
+                          </>
                         )}
-                        <div className="chat-bubble-meta"><time>{formatClock(message.created_at)}</time>{mine && <Check size={12} />}</div>
+                        {pinnedMessageIds.includes(message.id) && !message.deleted_for_everyone && <span className="chat-pinned-chip"><Pin size={10} /> PINNED</span>}
+                        <div className="chat-bubble-meta"><time>{formatClock(message.created_at)}</time>{message.edited_at && !message.deleted_for_everyone && <span>Edited</span>}{mine && <Check size={12} />}</div>
                       </div>
                     </article>
                   );
@@ -662,7 +871,6 @@ export function Chat() {
         </section>
       </div>
 
-      <button type="button" className="chat-back-to-crew" onClick={() => navigate("/app/crew")}><ArrowLeft size={15} /> Back to crew directory</button>
     </div>
   );
 }
