@@ -1,0 +1,168 @@
+/* JICOPS · mandatory SOS alarm surface */
+.jicops-sos-alert-stack {
+  position: fixed;
+  z-index: 260;
+  top: calc(env(safe-area-inset-top) + 16px);
+  right: 18px;
+  width: min(470px, calc(100vw - 28px));
+  max-height: min(78vh, 760px);
+  overflow: auto;
+  border: 1px solid #873d42;
+  border-radius: 20px;
+  background: #130d10f5;
+  box-shadow: 0 20px 85px #000d, 0 0 35px #e334462b;
+  backdrop-filter: blur(22px);
+  animation: jicops-sos-enter .22s ease-out, jicops-sos-edge-pulse 1.6s ease-in-out infinite;
+}
+.jicops-sos-stack-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 17px;
+  border-bottom: 1px solid #4a272e;
+  background: linear-gradient(100deg, #46191f, #24131a 70%, #29172b);
+}
+.jicops-sos-stack-heading span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #ffd5d6;
+  font-size: 9px;
+  font-weight: 850;
+  letter-spacing: .13em;
+}
+.jicops-sos-stack-heading span svg { color: #ff666e; }
+.jicops-sos-stack-heading b { color: #ff9c9e; font-size: 8px; letter-spacing: .1em; text-transform: uppercase; }
+.jicops-sos-alert-card { padding: 17px; border-bottom: 1px solid #342128; }
+.jicops-sos-alert-copy { min-width: 0; }
+.jicops-sos-category { color: #ff888d; font-size: 8px; font-weight: 850; letter-spacing: .13em; text-transform: uppercase; }
+.jicops-sos-alert-copy h3 { margin: 7px 0 6px; color: #fff; font-size: 17px; line-height: 1.2; }
+.jicops-sos-alert-copy p { margin: 0 0 8px; color: #d5c6c9; font-size: 11px; line-height: 1.55; overflow-wrap: anywhere; }
+.jicops-sos-alert-copy small { color: #95878d; font-size: 8px; letter-spacing: .03em; }
+.jicops-sos-alert-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 13px; }
+.jicops-sos-alert-actions a,
+.jicops-sos-alert-actions button {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 11px;
+  border: 1px solid #61343c;
+  border-radius: 9px;
+  background: #22151a;
+  color: #f1dfe1;
+  font-size: 8px;
+  font-weight: 750;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+.jicops-sos-alert-actions button.seen {
+  flex: 1 1 100%;
+  min-height: 41px;
+  border-color: #8055ff;
+  background: linear-gradient(100deg, #41306d, #29203f 58%, #3d202c);
+  color: #fff;
+}
+.jicops-sos-alert-actions button.seen svg { color: #c6b2ff; }
+.jicops-sos-more { margin: 0; padding: 9px 17px; color: #ffb9bd; font-size: 9px; }
+.jicops-sos-alert-stack footer { display: flex; flex-direction: column; gap: 10px; padding: 13px 16px; background: #0d0a0d; }
+.jicops-sos-alert-stack footer > span { color: #b4a6ab; font-size: 8px; line-height: 1.45; }
+.jicops-sos-alert-stack footer > div { display: flex; flex-wrap: wrap; gap: 7px; }
+.jicops-sos-alert-stack footer button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid #49383f;
+  border-radius: 9px;
+  background: #1a1419;
+  color: #f2e7e9;
+  font-size: 8px;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+.jicops-sos-alert-stack footer button.silence-all { border-color: #8055ff; color: #d6c8ff; }
+.jicops-sos-alert-stack footer button.open-ops { border-color: #87464a; color: #ffb9bc; }
+.jicops-sos-local-note { margin: 0; padding: 0 16px 13px; background: #0d0a0d; color: #81767b; font-size: 7px; line-height: 1.5; }
+.jicops-sos-permission {
+  position: fixed;
+  z-index: 250;
+  right: 18px;
+  bottom: 18px;
+  width: min(510px, calc(100vw - 28px));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid #65512b;
+  border-radius: 14px;
+  background: #211a10f5;
+  color: #f4d999;
+  box-shadow: 0 12px 40px #0009;
+  backdrop-filter: blur(18px);
+}
+.jicops-sos-permission > svg { flex: 0 0 auto; width: 18px; color: #ffd16e; }
+.jicops-sos-permission span { flex: 1; min-width: 0; color: #e6d9bc; font-size: 9px; line-height: 1.45; }
+.jicops-sos-permission button {
+  flex: 0 0 auto;
+  min-height: 34px;
+  padding: 0 11px;
+  border: 1px solid #a77a35;
+  border-radius: 9px;
+  background: #513516;
+  color: #fff0cc;
+  font-size: 8px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+.jicops-sos-permission.warning { border-color: #704148; background: #201115f5; color: #ffc5c9; }
+.push-required-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 72px;
+  min-height: 26px;
+  padding: 0 10px;
+  border: 1px solid #285b46;
+  border-radius: 100px;
+  background: #10241c;
+  color: #9be0bd;
+  font-size: 8px;
+  font-weight: 850;
+  letter-spacing: .08em;
+}
+.push-required-badge.pending { border-color: #765b2b; background: #261d10; color: #f1d18c; }
+@keyframes jicops-sos-enter { from { opacity: 0; transform: translateY(-8px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes jicops-sos-edge-pulse { 0%,100% { box-shadow: 0 20px 85px #000d, 0 0 20px #e3344618; } 50% { box-shadow: 0 20px 85px #000d, 0 0 42px #e3344650; } }
+@media (max-width: 700px) {
+  .jicops-sos-alert-stack { top: calc(env(safe-area-inset-top) + 70px); left: 10px; right: 10px; width: auto; max-height: 72vh; }
+  .jicops-sos-permission { left: 10px; right: 10px; bottom: calc(78px + env(safe-area-inset-bottom)); width: auto; }
+  .jicops-sos-stack-heading { padding: 12px 13px; }
+  .jicops-sos-alert-card { padding: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jicops-sos-alert-stack { animation: none; }
+}
+
+/* SOS alert delivery is mandatory at app level. Sound volume and channel
+   permissions remain under the operating system's own controls. Identity keeps
+   showing the device status, but exposes no in-app push-off switch. */
+.identity-page .settings-card:not(.compact) > .setting-row:nth-of-type(3) > .toggle {
+  display: none !important;
+}
+.identity-page .settings-card:not(.compact) > .setting-row:nth-of-type(3) small {
+  visibility: hidden;
+  position: relative;
+}
+.identity-page .settings-card:not(.compact) > .setting-row:nth-of-type(3) small::after {
+  content: "Required SOS alerts. Use your device volume or notification settings to control loudness.";
+  visibility: visible;
+  position: absolute;
+  inset: 0;
+  color: var(--muted);
+}
