@@ -14,22 +14,24 @@ const config: CapacitorConfig = {
       showSpinner: false,
       androidScaleType: "CENTER_INSIDE",
       splashFullScreen: true,
-      splashImmersive: true
+      splashImmersive: true,
     },
     StatusBar: {
       style: "DARK",
       backgroundColor: "#050505",
-      overlaysWebView: true
+      overlaysWebView: true,
     },
+    // Foreground SOS uses the in-app repeating alarm. Background Android and
+    // iOS notifications still use their OS notification-channel sound.
     PushNotifications: {
-      presentationOptions: ["badge", "sound", "alert"]
+      presentationOptions: ["badge", "alert"],
     },
     CapacitorSQLite: {
       iosDatabaseLocation: "Library/CapacitorDatabase",
       iosIsEncryption: false,
-      androidIsEncryption: false
-    }
-  }
+      androidIsEncryption: false,
+    },
+  },
 };
 
 export default config;
