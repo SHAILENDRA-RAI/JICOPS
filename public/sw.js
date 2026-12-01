@@ -1,4 +1,4 @@
-const CACHE = "jicops-shell-v1";
+const CACHE = "jicops-shell-v2";
 const SHELL = ["/", "/manifest.webmanifest", "/brand/jicops-official.png", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -19,14 +19,52 @@ self.addEventListener("fetch", (event) => {
 });
 
 self.addEventListener("push", (event) => {
-  const payload = event.data?.json() || {};
-  event.waitUntil(self.registration.showNotification(payload.title || "JICOPS mission signal", {
-    body: payload.message || payload.body || "A new mission update is waiting.",
-    icon: "/icons/icon-192.png",
-    badge: "/icons/icon-192.png",
-    data: { url: payload.url || "/app/hq" },
-    tag: payload.id || payload.type || "jicops",
-  }));
+  let payload = {};
+  try {
+    payload = event.data?.json() || {};
+  } catch {
+    payload = { message: event.data?.text() || "A new JICOPS mission signal is waiting." };
+  }
+
+  event.waitUntil((async () => {
+    const isEmergency = payload.type === "emergency_alert";
+    if (isEmergency) {
+      // An open, visible JICOPS client plays the repeating in-app alarm. Do not
+      // layer a second OS notification sound over the foreground alarm.
+      const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const visibleClient = clients.find((client) => {
+        try {
+          return new URL(client.url).origin === self.location.origin && client.visibilityState === "visible";
+        } catch {
+          return false;
+        }
+      });
+      if (visibleClient) {
+        visibleClient.postMessage({ type: "JICOPS_SOS_PUSH", payload });
+        return;
+      }
+    }
+
+    await self.registration.showNotification(
+      payload.title || (isEmergency ? "JICOPS SOS · Emergency assistance" : "JICOPS mission signal"),
+      {
+        body: payload.message || payload.body || "A new mission update is waiting.",
+        icon: "/icons/icon-192.png",
+        badge: "/icons/icon-192.png",
+        data: {
+          url: payload.url || "/app/hq",
+          alertId: payload.alert_id || null,
+          type: payload.type || "mission",
+        },
+        tag: isEmergency
+          ? `jicops-sos-${payload.alert_id || payload.id || "active"}`
+          : payload.id || payload.type || "jicops",
+        renotify: isEmergency,
+        requireInteraction: isEmergency,
+        vibrate: isEmergency ? [550, 220, 550, 220, 900] : [120, 80, 120],
+      },
+    );
+  })());
 });
 
 self.addEventListener("notificationclick", (event) => {
