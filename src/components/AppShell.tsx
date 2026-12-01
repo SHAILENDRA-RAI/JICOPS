@@ -78,6 +78,7 @@ function DefaultLocationSharing() {
 export function AppShell() {
   const location = useLocation();
   const { user } = useAuth();
+  const isChatRoute = location.pathname.startsWith("/app/chat");
 
   const displayName =
     user?.user_metadata?.full_name ||
@@ -88,7 +89,7 @@ export function AppShell() {
   const avatar = user?.user_metadata?.avatar_url;
 
   return (
-    <div className="app-frame">
+    <div className={`app-frame${isChatRoute ? " chat-mode" : ""}`}>
       <DefaultLocationSharing />
       <aside className="sidebar">
         <NavLink to="/" className="side-logo">
