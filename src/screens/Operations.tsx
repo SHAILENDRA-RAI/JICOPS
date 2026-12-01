@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, CheckCircle2, RefreshCw, Shield, X } from "lucide-react";
 import { Eyebrow, SectionTitle } from "../components/ui";
+import { EmergencyInbox } from "../components/EmergencyInbox";
 import { useAuth } from "../contexts/AuthContext";
 import { listPendingRegistrations, setRegistrationStatus, type PendingRegistration } from "../lib/supabase/registration";
 
@@ -9,7 +10,7 @@ function formatDate(value: string) {
 }
 
 export function Operations() {
-  const { membership } = useAuth();
+  const { user, membership } = useAuth();
   const [pending, setPending] = useState<PendingRegistration[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -53,8 +54,10 @@ export function Operations() {
   return (
     <div className="page operations-page">
       <header className="page-heading">
-        <div><Eyebrow>Admin operations</Eyebrow><h1>mission <em>control.</em></h1><p>Manage JICOPS registrations and authorised crew access.</p></div>
+        <div><Eyebrow>Admin operations</Eyebrow><h1>mission <em>control.</em></h1><p>Manage JICOPS registrations, emergency records and authorised crew access.</p></div>
       </header>
+
+      <EmergencyInbox groupId={membership?.group_id || ""} userId={user?.id || ""} />
 
       <section className="approval-tool" style={{ padding: 24, marginBottom: 20 }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
@@ -79,7 +82,6 @@ export function Operations() {
                 <span>Registered: {formatDate(member.registered_at)}</span>
                 <span style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 5 }}>
                   <small style={{ color: member.email_verified ? "var(--green)" : "var(--muted)" }}>Email {member.email_verified ? "verified" : "not verified"}</small>
-                  
                   <small style={{ color: member.onboarding_completed_at ? "var(--green)" : "var(--muted)" }}>Profile {member.onboarding_completed_at ? "complete" : member.onboarding_skipped_at ? "skipped" : "incomplete"}</small>
                 </span>
                 {member.bio && <span style={{ whiteSpace: "normal", lineHeight: 1.5 }}>{member.bio}</span>}
