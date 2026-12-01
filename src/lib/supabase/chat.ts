@@ -26,6 +26,7 @@ export type ChatMessage = {
   created_at: string;
   edited_at: string | null;
   deleted_for_everyone: boolean;
+  reply_to_id: string | null;
 };
 
 export async function getOrCreateTeamChat(groupId: string): Promise<string> {
@@ -60,7 +61,7 @@ export async function listChatConversations(groupId: string): Promise<ChatConver
 export async function listChatMessages(conversationId: string, profileId: string): Promise<ChatMessage[]> {
   const { data, error } = await supabase
     .from("chat_messages")
-    .select("id,conversation_id,group_id,sender_id,message_type,body,attachment_path,attachment_mime,attachment_size,mentions,created_at,edited_at,deleted_for_everyone")
+    .select("id,conversation_id,group_id,sender_id,message_type,body,attachment_path,attachment_mime,attachment_size,mentions,created_at,edited_at,deleted_for_everyone,reply_to_id")
     .eq("conversation_id", conversationId)
     .order("created_at", { ascending: false })
     .limit(250);
@@ -82,7 +83,7 @@ export async function listLatestChatMessages(conversationIds: string[]): Promise
   if (conversationIds.length === 0) return [];
   const { data, error } = await supabase
     .from("chat_messages")
-    .select("id,conversation_id,group_id,sender_id,message_type,body,attachment_path,attachment_mime,attachment_size,mentions,created_at,edited_at,deleted_for_everyone")
+    .select("id,conversation_id,group_id,sender_id,message_type,body,attachment_path,attachment_mime,attachment_size,mentions,created_at,edited_at,deleted_for_everyone,reply_to_id")
     .in("conversation_id", conversationIds)
     .order("created_at", { ascending: false })
     .limit(300);
@@ -116,7 +117,7 @@ export async function insertChatMessage(input: {
       mentions: input.mentions ?? [],
       reply_to_id: input.replyToId ?? null,
     })
-    .select("id,conversation_id,group_id,sender_id,message_type,body,attachment_path,attachment_mime,attachment_size,mentions,created_at,edited_at,deleted_for_everyone")
+    .select("id,conversation_id,group_id,sender_id,message_type,body,attachment_path,attachment_mime,attachment_size,mentions,created_at,edited_at,deleted_for_everyone,reply_to_id")
     .single();
   if (error) throw error;
   return data as ChatMessage;
