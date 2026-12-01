@@ -30,7 +30,10 @@ export type EmergencyAlert = {
   } | null;
 };
 
-/** Creates an idempotent SOS record. A retry reuses the same client_id. */
+/**
+ * Submit the alert first. Push delivery is a separate best-effort operation:
+ * a provider outage must never undo or hide a successfully saved SOS record.
+ */
 export async function createEmergencyAlert(
   groupId: string,
   profileId: string,
@@ -55,7 +58,21 @@ export async function createEmergencyAlert(
     .single();
 
   if (error) throw error;
-  return String(data.id);
+
+  const alertId = String(data.id);
+  void dispatchEmergencyAlert(alertId).catch((reason) => {
+    console.warn("JICOPS saved the SOS record, but push dispatch could not be started:", reason);
+  });
+  return alertId;
+}
+
+/** Calls the trusted Edge Function; it fans out to every other active member's registered devices. */
+export async function dispatchEmergencyAlert(alertId: string) {
+  const { data, error } = await supabase.functions.invoke("emergency-dispatch", {
+    body: { alertId },
+  });
+  if (error) throw error;
+  return data as { attempted: number; accepted: number; failed: number; alreadyDispatched?: boolean };
 }
 
 /** Load the group's SOS records and resolve reporter details under profile RLS. */
