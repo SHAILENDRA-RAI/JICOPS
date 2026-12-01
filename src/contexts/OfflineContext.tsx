@@ -3,6 +3,7 @@ import { Network } from "@capacitor/network";
 import { useAuth } from "./AuthContext";
 import { offlineStore, initializeOfflineStore, createSyncOperation, type SyncOperationType } from "../lib/offline/store";
 import { publishLocation, setLocationSharing, updateActivity } from "../lib/supabase/api";
+import { dispatchEmergencyAlert } from "../lib/supabase/emergency";
 import { supabase } from "../lib/supabase/client";
 
 export type ConnectionMode = "online" | "offline" | "syncing";
@@ -101,13 +102,23 @@ export function OfflineProvider({ children }: PropsWithChildren) {
             });
             if (error) throw error;
           } else if (operation.type === "emergency") {
-            const { error } = await supabase.from("emergency_alerts").upsert({
-              ...operation.payload,
-              group_id: operation.groupId,
-              profile_id: operation.profileId,
-              client_id: operation.id,
-            }, { onConflict: "client_id" });
+            const { data: savedAlert, error } = await supabase
+              .from("emergency_alerts")
+              .upsert({
+                ...operation.payload,
+                group_id: operation.groupId,
+                profile_id: operation.profileId,
+                client_id: operation.id,
+              }, { onConflict: "client_id" })
+              .select("id")
+              .single();
             if (error) throw error;
+
+            // The SOS record is already safely saved. Push is best-effort and
+            // idempotent; provider failure must not keep the local SOS queued.
+            void dispatchEmergencyAlert(String(savedAlert.id)).catch((reason) => {
+              console.warn("JICOPS saved the offline SOS, but push dispatch failed:", reason);
+            });
           }
 
           await offlineStore.removeOperation(operation.id);
