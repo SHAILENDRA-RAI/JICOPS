@@ -1,17 +1,135 @@
 import { useMemo, useState } from "react";
-import { Grid2X2, List, MapPin, MessageCircle, Phone, Search, SlidersHorizontal, Star } from "lucide-react";
+import { Grid2X2, List, MapPin, MessageCircle, Phone, Search, Star } from "lucide-react";
+import { useNavigate } from "react-router";
 import { MemberSheet } from "../components/MemberSheet";
 import { Avatar, Eyebrow, StatusDot } from "../components/ui";
-import type { Member } from "../types";
+import type { Member, SharingState } from "../types";
 import { useCrew } from "../hooks/useCrew";
+import "../styles/crew-list-view.css";
+
+const filters: Array<{ id: "all" | SharingState; label: string }> = [
+  { id: "all", label: "All crew" },
+  { id: "live", label: "Live" },
+  { id: "stale", label: "Stale" },
+  { id: "paused", label: "Off radar" },
+];
 
 export function Crew() {
-  const { crew: members, loading, error } = useCrew();
-  const [query, setQuery] = useState(""); const [filter, setFilter] = useState<"all" | "live" | "paused">("all"); const [selected, setSelected] = useState<Member | null>(null);
-  const filtered = useMemo(() => members.filter(m => (filter === "all" || m.sharing === filter) && m.name.toLowerCase().includes(query.toLowerCase())), [query, filter]);
-  return <div className="page crew-page"><header className="page-heading"><div><Eyebrow>The crew · {members.length} members</Eyebrow><h1>meet the <em>people.</em></h1><p>Your entire crew, one tap away.</p></div><div className="crew-count"><b>{members.filter((member) => member.sharing !== "paused").length}</b><span>on radar now</span></div></header>
-    {loading && <div className="data-message">Loading authorised crew…</div>}{error && <div className="data-message error">{error}</div>}
-    <div className="crew-toolbar"><label><Search /><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search by name or member ID" /></label><div className="filter-tabs">{(["all","live","paused"] as const).map(f => <button className={filter === f ? "active" : ""} onClick={() => setFilter(f)} key={f}>{f === "all" ? "All crew" : f === "live" ? "On radar" : "Off radar"}</button>)}</div><button className="tool-button"><SlidersHorizontal /></button><button className="tool-button"><Grid2X2 /></button><button className="tool-button"><List /></button></div>
-    <div className="member-grid">{filtered.map(m => <article className="member-card" key={m.profileId || m.id} onClick={() => setSelected(m)}><div className="member-card-top"><Avatar initials={m.initials} photo={m.photo} size="lg" active={m.sharing === "live"} />{m.favorite && <Star className="favorite" fill="currentColor" />}<span className={`member-state ${m.sharing}`}><StatusDot state={m.sharing} />{m.sharing}</span></div><span className="member-number">Member #{String(m.id).padStart(3, "0")}</span><h3>{m.name}</h3><p className="college">{m.college}</p><div className="activity-line"><span /><div><small>Current activity</small><b>{m.activity}</b><p>{m.activityDetail}</p></div></div><div className="member-card-footer"><span><MapPin /> {m.sharing === "paused" ? "Off radar" : m.distance}</span><div>{m.phone && <><a href={`tel:${m.phone}`} onClick={e => e.stopPropagation()}><Phone /></a><a href={`https://wa.me/${m.phone.replace("+","")}`} onClick={e => e.stopPropagation()}><MessageCircle /></a></>}</div></div></article>)}</div><MemberSheet member={selected} onClose={() => setSelected(null)} />
-  </div>;
+  const navigate = useNavigate();
+  const { crew: members, loading, error, refresh } = useCrew();
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<"all" | SharingState>("all");
+  const [selected, setSelected] = useState<Member | null>(null);
+  const [view, setView] = useState<"grid" | "list">("grid");
+
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return members.filter((member) => {
+      const matchesFilter = filter === "all" || member.sharing === filter;
+      const searchable = [
+        member.name,
+        String(member.id),
+        member.profileId || "",
+        member.role,
+        member.college,
+        member.phone,
+        member.email || "",
+        member.activity,
+        member.activityDetail,
+      ].join(" ").toLowerCase();
+      return matchesFilter && (!needle || searchable.includes(needle));
+    });
+  }, [members, query, filter]);
+
+  function openChat(member?: Member) {
+    setSelected(null);
+    navigate("/app/chat", { state: member?.profileId ? { openProfileId: member.profileId } : null });
+  }
+
+  return (
+    <div className="page crew-page">
+      <header className="page-heading crew-page-heading">
+        <div>
+          <Eyebrow>The crew · {members.length} authorised members</Eyebrow>
+          <h1>meet the <em>people.</em></h1>
+          <p>Search the active group directory and open a member card for available actions.</p>
+        </div>
+        <div className="crew-heading-actions">
+          <div className="crew-count">
+            <b>{members.filter((member) => member.sharing === "live").length}</b>
+            <span>fresh location signals</span>
+          </div>
+          <button type="button" className="crew-chat-cta" onClick={() => openChat()}>
+            <MessageCircle size={17} /> CHAT <span>↗</span>
+          </button>
+        </div>
+      </header>
+
+      {loading && members.length === 0 && <div className="data-message">Loading authorised crew…</div>}
+      {error && <div className="data-message error">{error} <button type="button" onClick={() => void refresh()}>Retry</button></div>}
+
+      <div className="crew-toolbar">
+        <label>
+          <Search />
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search name, member number, role or activity" />
+        </label>
+        <div className="filter-tabs" role="group" aria-label="Filter crew by location sharing">
+          {filters.map((item) => (
+            <button type="button" className={filter === item.id ? "active" : ""} onClick={() => setFilter(item.id)} key={item.id} aria-pressed={filter === item.id}>
+              {item.label}
+            </button>
+          ))}
+        </div>
+        <div className="crew-view-switch" role="group" aria-label="Crew layout">
+          <button type="button" className={`tool-button ${view === "grid" ? "active" : ""}`} aria-label="Grid view" aria-pressed={view === "grid"} onClick={() => setView("grid")}><Grid2X2 /></button>
+          <button type="button" className={`tool-button ${view === "list" ? "active" : ""}`} aria-label="List view" aria-pressed={view === "list"} onClick={() => setView("list")}><List /></button>
+        </div>
+      </div>
+
+      {!loading && !error && filtered.length === 0 && (
+        <div className="data-message">{members.length === 0 ? "No active group members are available." : "No members match this search or filter."}</div>
+      )}
+
+      <div className={`member-grid ${view === "list" ? "list-view" : ""}`}>
+        {filtered.map((member) => (
+          <article
+            className="member-card"
+            key={member.profileId || member.id}
+            role="button"
+            tabIndex={0}
+            onClick={() => setSelected(member)}
+            onKeyDown={(event) => {
+              if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+                event.preventDefault();
+                setSelected(member);
+              }
+            }}
+            aria-label={`Open ${member.name}'s crew details`}
+          >
+            <div className="member-card-top">
+              <Avatar initials={member.initials} photo={member.photo} size="lg" active={member.sharing === "live"} />
+              {member.favorite && <Star className="favorite" fill="currentColor" />}
+              <span className={`member-state ${member.sharing}`}><StatusDot state={member.sharing} />{member.sharing}</span>
+            </div>
+            <span className="member-number">Member #{String(member.id).padStart(3, "0")}</span>
+            <h3>{member.name}</h3>
+            <p className="college">{member.college || member.role}</p>
+            <div className="activity-line">
+              <span />
+              <div><small>Current activity</small><b>{member.activity}</b><p>{member.activityDetail}</p></div>
+            </div>
+            <div className="member-card-footer">
+              <span><MapPin /> {member.sharing === "paused" ? "Off radar" : member.sharing === "stale" ? "Last signal" : member.distance || "Location active"}</span>
+              <div>
+                {member.phone && <a href={`tel:${member.phone.trim().replace(/[^0-9+*#,;]/g, "")}`} onClick={(event) => event.stopPropagation()} aria-label={`Call ${member.name}`}><Phone /></a>}
+                {member.profileId && <button type="button" className="crew-card-chat" onClick={(event) => { event.stopPropagation(); openChat(member); }} aria-label={`Chat with ${member.name}`} title={`Chat with ${member.name}`}><MessageCircle /></button>}
+              </div>
+            </div>
+          </article>
+        ))}
+      </div>
+
+      <MemberSheet member={selected} onClose={() => setSelected(null)} />
+    </div>
+  );
 }
