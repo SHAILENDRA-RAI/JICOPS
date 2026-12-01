@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
-import { useLocation } from "react-router";
+import { Link, useLocation } from "react-router";
 import {
   ArrowLeft,
   AtSign,
@@ -128,6 +128,15 @@ function linkPreview(value: string | null) {
   }
 }
 
+function messageSummary(message: ChatMessage | null | undefined) {
+  if (!message) return "Original message";
+  if (message.deleted_for_everyone) return "This message was deleted.";
+  if (message.message_type === "image") return "📷 Photo";
+  if (message.message_type === "audio") return "🎤 Voice note";
+  if (message.message_type === "sticker") return `✨ ${message.body || "Sticker"}`;
+  return message.body || "Message";
+}
+
 function memberForConversation(conversation: ChatConversation, userId: string | undefined, members: Member[]) {
   if (conversation.kind === "group") return null;
   const otherId = conversation.member_a === userId ? conversation.member_b : conversation.member_a;
@@ -164,8 +173,10 @@ export function Chat() {
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
   const [editingMessageBody, setEditingMessageBody] = useState("");
   const [messageActionBusy, setMessageActionBusy] = useState(false);
+  const [replyingTo, setReplyingTo] = useState<ChatMessage | null>(null);
 
   const messageEndRef = useRef<HTMLDivElement>(null);
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -281,6 +292,7 @@ export function Chat() {
     setPinnedMessageIds([]);
     setActiveMessageMenu(null);
     setEditingMessageId(null);
+    setReplyingTo(null);
     if (!selectedId) return;
     void loadMessages(selectedId);
 
@@ -389,8 +401,10 @@ export function Chat() {
         messageType: "text",
         body: text,
         mentions: selectedMentions,
+        replyToId: replyingTo?.id ?? null,
       });
       setBody("");
+      setReplyingTo(null);
       setMentionIds([]);
       setMentionQuery(null);
       void refreshConversations();
@@ -414,7 +428,9 @@ export function Chat() {
         senderId: userId,
         messageType: "sticker",
         body: sticker,
+        replyToId: replyingTo?.id ?? null,
       });
+      setReplyingTo(null);
       setShowStickers(false);
       void refreshConversations();
       if (selectedIdRef.current === selectedConversation.id) void loadMessages(selectedConversation.id);
@@ -528,7 +544,9 @@ export function Chat() {
         attachmentPath: uploadedPath,
         attachmentMime: file.type.split(";")[0] || (kind === "audio" ? "audio/webm" : "image/jpeg"),
         attachmentSize: file.size,
+        replyToId: replyingTo?.id ?? null,
       });
+      setReplyingTo(null);
       setBody("");
       setMentionIds([]);
       setMentionQuery(null);
@@ -723,7 +741,7 @@ export function Chat() {
                 <span className={`chat-window-avatar ${selectedIsGroup ? "team" : ""}`}>
                   {selectedIsGroup ? <Users size={19} /> : selectedOtherMember?.photo ? <img src={selectedOtherMember.photo} alt="" /> : initials(selectedTitle)}
                 </span>
-                <div className="chat-window-title"><b>{selectedTitle}</b><span>{selectedIsGroup ? `${members.length} authorised crew members` : selectedOtherMember?.role || "Private chat"}</span></div>
+                <div className="chat-window-title">{selectedOtherMember?.profileId ? <Link className="chat-window-name-link" to={`/app/crew/${encodeURIComponent(selectedOtherMember.profileId)}`}>{selectedTitle}</Link> : <b>{selectedTitle}</b>}<span>{selectedIsGroup ? `${members.length} authorised crew members` : selectedOtherMember?.role || "Private chat"}</span></div>
                 <div className="chat-window-actions"><span className="chat-live-status"><i /> REAL-TIME</span></div>
               </header>
 
@@ -750,14 +768,48 @@ export function Chat() {
                   const mine = message.sender_id === userId;
                   const sender = members.find((member) => member.profileId === message.sender_id);
                   const preview = linkPreview(message.body);
+                  const repliedTo = message.reply_to_id ? messages.find((item) => item.id === message.reply_to_id) : null;
                   return (
                     <article
                       id={`chat-message-${message.id}`}
                       className={`chat-message ${mine ? "mine" : "theirs"} ${message.message_type === "sticker" ? "sticker-message" : ""} ${message.deleted_for_everyone ? "deleted-message" : ""}`}
                       key={message.id}
+                      onTouchStart={(event) => {
+                        const touch = event.touches[0];
+                        if (!touch) return;
+                        swipeStartRef.current = { x: touch.clientX, y: touch.clientY };
+                      }}
+                      onTouchEnd={(event) => {
+                        const start = swipeStartRef.current;
+                        swipeStartRef.current = null;
+                        const touch = event.changedTouches[0];
+                        if (!start || !touch || message.deleted_for_everyone) return;
+                        const deltaX = touch.clientX - start.x;
+                        const deltaY = touch.clientY - start.y;
+                        if (deltaX > 64 && Math.abs(deltaY) < 48) {
+                          setReplyingTo(message);
+                          setActiveMessageMenu(null);
+                          setShowEmoji(false);
+                          setShowStickers(false);
+                          composerRef.current?.focus();
+                        }
+                      }}
                     >
-                      {!mine && selectedIsGroup && <span className="chat-message-sender">{sender?.name || "Crew member"}</span>}
+                      {selectedIsGroup && <Link className="chat-message-sender" to={mine ? "/app/identity" : sender?.profileId ? `/app/crew/${encodeURIComponent(sender.profileId)}` : "/app/crew"}>{sender?.name || (mine ? "You" : "Crew member")}</Link>}
                       <div className="chat-bubble">
+                        {message.reply_to_id && (
+                          <button
+                            type="button"
+                            className="chat-reply-reference"
+                            onClick={() => repliedTo && document.getElementById(`chat-message-${repliedTo.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" })}
+                            disabled={!repliedTo}
+                            title="Jump to replied message"
+                          >
+                            <span />
+                            <strong>{repliedTo?.sender_id === userId ? "You" : members.find((member) => member.profileId === repliedTo?.sender_id)?.name || "Reply"}</strong>
+                            <small>{messageSummary(repliedTo)}</small>
+                          </button>
+                        )}
                         {!message.deleted_for_everyone && (
                           <div className="chat-message-toolbar">
                             <button
@@ -822,6 +874,16 @@ export function Chat() {
               {feedback && <div className="chat-feedback" role="status">{feedback}<button type="button" onClick={() => setFeedback("")} aria-label="Dismiss"><X size={13} /></button></div>}
 
               <div className="chat-composer-wrap">
+                {replyingTo && (
+                  <div className="chat-replying-bar">
+                    <span className="chat-replying-accent" />
+                    <div>
+                      <small>REPLYING TO {replyingTo.sender_id === userId ? "YOUR MESSAGE" : (members.find((member) => member.profileId === replyingTo.sender_id)?.name || "CREW MEMBER").toUpperCase()}</small>
+                      <b>{messageSummary(replyingTo)}</b>
+                    </div>
+                    <button type="button" onClick={() => setReplyingTo(null)} aria-label="Cancel reply"><X size={16} /></button>
+                  </div>
+                )}
                 {mentionQuery !== null && mentionMatches.length > 0 && (
                   <div className="chat-popover chat-mention-popover">
                     <span className="chat-popover-heading">MENTION A CREW MEMBER</span>
