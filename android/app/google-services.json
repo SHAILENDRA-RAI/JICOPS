@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "167612298922",
+    "project_id": "jicops",
+    "storage_bucket": "jicops.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:167612298922:android:583a3b582b76e4429f82d3",
+        "android_client_info": {
+          "package_name": "in.jicops.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "167612298922-u2sjrl7if7eauqgbgd6denatisfabbe0.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCUp3U9s3LtxdZ23uJEDpAHZoerl4SsW_Q"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "167612298922-u2sjrl7if7eauqgbgd6denatisfabbe0.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
