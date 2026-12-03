@@ -1,4 +1,4 @@
-const CACHE = "jicops-shell-v2";
+const CACHE = "jicops-shell-v3";
 const SHELL = ["/", "/manifest.webmanifest", "/brand/jicops-official.png", "/icons/icon-192.png", "/icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -28,41 +28,51 @@ self.addEventListener("push", (event) => {
 
   event.waitUntil((async () => {
     const isEmergency = payload.type === "emergency_alert";
-    if (isEmergency) {
-      // An open, visible JICOPS client plays the repeating in-app alarm. Do not
-      // layer a second OS notification sound over the foreground alarm.
-      const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-      const visibleClient = clients.find((client) => {
-        try {
-          return new URL(client.url).origin === self.location.origin && client.visibilityState === "visible";
-        } catch {
-          return false;
-        }
-      });
-      if (visibleClient) {
-        visibleClient.postMessage({ type: "JICOPS_SOS_PUSH", payload });
-        return;
+    const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const visibleClient = clients.find((client) => {
+      try {
+        return new URL(client.url).origin === self.location.origin && client.visibilityState === "visible";
+      } catch {
+        return false;
       }
+    });
+
+    // Keep the foreground JICOPS alarm path, but still show a visible
+    // notification. Safari on iOS expects a user-visible notification for
+    // every Web Push event; silently consuming a push can revoke permission.
+    if (isEmergency && visibleClient) {
+      visibleClient.postMessage({ type: "JICOPS_SOS_PUSH", payload });
+    }
+
+    const notificationOptions = {
+      body: payload.message || payload.body || "A new JICOPS mission update is waiting.",
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      data: {
+        url: payload.url || "/app/hq",
+        alertId: payload.alert_id || null,
+        type: payload.type || "mission",
+      },
+      tag: isEmergency
+        ? `jicops-sos-${payload.alert_id || payload.id || "active"}`
+        : payload.id || payload.type || "jicops",
+      renotify: isEmergency && !visibleClient,
+      requireInteraction: isEmergency,
+    };
+
+    if (visibleClient) {
+      // Foreground in-app sound should handle the alert; keep the required
+      // visible notification silent to avoid stacking a second alarm sound.
+      notificationOptions.silent = true;
+    } else if (isEmergency) {
+      notificationOptions.vibrate = [550, 220, 550, 220, 900];
+    } else {
+      notificationOptions.vibrate = [120, 80, 120];
     }
 
     await self.registration.showNotification(
       payload.title || (isEmergency ? "JICOPS SOS · Emergency assistance" : "JICOPS mission signal"),
-      {
-        body: payload.message || payload.body || "A new mission update is waiting.",
-        icon: "/icons/icon-192.png",
-        badge: "/icons/icon-192.png",
-        data: {
-          url: payload.url || "/app/hq",
-          alertId: payload.alert_id || null,
-          type: payload.type || "mission",
-        },
-        tag: isEmergency
-          ? `jicops-sos-${payload.alert_id || payload.id || "active"}`
-          : payload.id || payload.type || "jicops",
-        renotify: isEmergency,
-        requireInteraction: isEmergency,
-        vibrate: isEmergency ? [550, 220, 550, 220, 900] : [120, 80, 120],
-      },
+      notificationOptions,
     );
   })());
 });
