@@ -29,11 +29,7 @@ import {
 } from "../lib/supabase/api";
 import { getRegistrationProfile } from "../lib/supabase/registration";
 import { ProfileEditor } from "../components/ProfileEditor";
-import {
-  disablePush,
-  enablePush,
-  getPushEnabled,
-} from "../lib/supabase/push";
+import { getPushEnabled } from "../lib/supabase/push";
 
 function Toggle({
   value,
@@ -68,7 +64,6 @@ export function Identity() {
 
   const [notifications, setNotifications] = useState(false);
   const [pushLoaded, setPushLoaded] = useState(false);
-  const [pushBusy, setPushBusy] = useState(false);
   const [photo, setPhoto] = useState(user?.user_metadata?.avatar_url || "");
   const [photoSource, setPhotoSource] = useState<string | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -186,32 +181,6 @@ export function Identity() {
       throw reason;
     } finally {
       setPhotoBusy(false);
-    }
-  }
-
-  async function togglePush() {
-    if (!user || !membership?.group_id || pushBusy) return;
-
-    const next = !notifications;
-    setPushBusy(true);
-    setError(null);
-
-    try {
-      if (next) {
-        await enablePush(user.id, membership.group_id);
-      } else {
-        await disablePush(user.id);
-      }
-
-      setNotifications(next);
-    } catch (reason) {
-      setError(
-        reason instanceof Error
-          ? reason.message
-          : "Push setting could not be saved.",
-      );
-    } finally {
-      setPushBusy(false);
     }
   }
 
@@ -371,23 +340,24 @@ export function Identity() {
             },
             {
               icon: Bell,
-              label: "Mission notifications",
+              label: "SOS emergency alerts",
               sub: !pushLoaded
                 ? "Checking this device…"
                 : notifications
-                  ? "Push notifications enabled on this device"
-                  : "Push notifications disabled on this device",
+                  ? "Push registered on this device · system sound follows device settings"
+                  : "Registration pending · enable alerts from the SOS prompt on HQ",
               control: (
-                <Toggle
-                  value={notifications}
-                  disabled={!pushLoaded || pushBusy}
-                  label={
-                    notifications
-                      ? "Disable mission notifications"
-                      : "Enable mission notifications"
-                  }
-                  onChange={() => void togglePush()}
-                />
+                <span
+                  aria-label="Mandatory SOS alerts"
+                  style={{
+                    color: "var(--green)",
+                    fontSize: 8,
+                    fontWeight: 800,
+                    letterSpacing: ".08em",
+                  }}
+                >
+                  REQUIRED
+                </span>
               ),
             },
             {

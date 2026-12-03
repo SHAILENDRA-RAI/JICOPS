@@ -14,6 +14,7 @@ import { useTracking } from "../contexts/TrackingContext";
 import { initializeOfflineStore, offlineStore } from "../lib/offline/store";
 import { NotificationCenter } from "./NotificationCenter";
 import { OfflineIndicator } from "./OfflineIndicator";
+import { SOSAlertRuntime } from "./SOSAlertRuntime";
 
 const nav = [
   { to: "/app/hq", label: "HQ", icon: LayoutDashboard },
@@ -27,8 +28,8 @@ const mobileNav = [...nav, { to: "/app/operations", label: "Control", icon: Shie
 
 /**
  * New active members default to location sharing ON only on a device with no
- * legacy preference. Preferences are now scoped to the signed-in profile so
- * one member's explicit OFF choice cannot silently carry into another account.
+ * legacy preference. Preferences are scoped to the signed-in profile so one
+ * member's explicit OFF choice cannot silently carry into another account.
  */
 function DefaultLocationSharing() {
   const { user, membership } = useAuth();
@@ -91,6 +92,7 @@ export function AppShell() {
   return (
     <div className={`app-frame${isChatRoute ? " chat-mode" : ""}`}>
       <DefaultLocationSharing />
+      <SOSAlertRuntime />
       <aside className="sidebar">
         <NavLink to="/" className="side-logo">
           <img src="/brand/jicops-official.png" alt="JICOPS" />
