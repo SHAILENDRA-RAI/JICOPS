@@ -8,9 +8,12 @@ import { enablePush, getPushEnabled } from "../lib/supabase/push";
 import { shouldAlarmForSosStatus } from "../lib/sos-alert-state";
 import {
   listEmergencyAlerts,
-  subscribeToEmergencyAlerts,
   type EmergencyAlert,
 } from "../lib/supabase/emergency";
+import {
+  subscribeToEmergencyAlerts,
+  unsubscribeFromEmergencyAlerts,
+} from "../lib/supabase/emergencyRealtime";
 import "../styles/sos-alerts.css";
 
 const SEEN_KEY_PREFIX = "jicops:sos-seen:v1";
@@ -152,7 +155,7 @@ export function SOSAlertRuntime() {
     }
     void refreshAlerts();
     const channel = subscribeToEmergencyAlerts(groupId, () => void refreshAlerts());
-    return () => { void channel.unsubscribe(); };
+    return () => { void unsubscribeFromEmergencyAlerts(channel); };
   }, [groupId, userId, membership?.status, refreshAlerts]);
 
   useEffect(() => {
