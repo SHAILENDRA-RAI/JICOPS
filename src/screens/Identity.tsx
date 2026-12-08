@@ -30,6 +30,8 @@ import {
 import { getRegistrationProfile } from "../lib/supabase/registration";
 import { ProfileEditor } from "../components/ProfileEditor";
 import { getPushEnabled } from "../lib/supabase/push";
+import { JICOPS_TRAVEL_GROUP_ID, TravelProfileLinker } from "../features/travel";
+import { supabase } from "../lib/supabase/client";
 
 function Toggle({
   value,
@@ -223,6 +225,12 @@ export function Identity() {
       </header>
 
       <ProfileEditor />
+
+      {membership?.status === "active" && membership.group_id === JICOPS_TRAVEL_GROUP_ID && (
+        <div className="identity-travel-connect">
+          <TravelProfileLinker supabase={supabase} userId={user?.id} mode="button" />
+        </div>
+      )}
 
       {error && <div className="auth-error identity-error">{error}</div>}
 
