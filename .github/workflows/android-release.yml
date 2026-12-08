@@ -1,0 +1,135 @@
+name: JICOPS Private Android Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: App version shown to the team (for example 1.0.0)
+        required: true
+        default: '1.0.0'
+        type: string
+      version_code:
+        description: 'Integer version; increase this for every update (first release: 1)'
+        required: true
+        default: '1'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jicops-android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-release-apk:
+    name: Build and verify signed APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout selected branch
+        uses: actions/checkout@v5
+
+      - name: Validate release secrets and restore keystore
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          INPUT_VERSION_NAME: ${{ inputs.version_name }}
+          INPUT_VERSION_CODE: ${{ inputs.version_code }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$INPUT_VERSION_CODE" =~ ^[1-9][0-9]*$ ]]; then
+            echo 'version_code must be a positive integer.' >&2
+            exit 1
+          fi
+          if [[ ! "$INPUT_VERSION_NAME" =~ ^[0-9A-Za-z][0-9A-Za-z._+-]*$ ]]; then
+            echo 'version_name contains unsupported characters.' >&2
+            exit 1
+          fi
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD VITE_SUPABASE_URL VITE_SUPABASE_ANON_KEY; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "Required GitHub Actions secret is missing: ${name}" >&2
+              exit 1
+            fi
+          done
+          KEYSTORE_PATH="$RUNNER_TEMP/jicops-release-key.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "JICOPS_VERSION_NAME=$INPUT_VERSION_NAME" >> "$GITHUB_ENV"
+          echo "JICOPS_VERSION_CODE=$INPUT_VERSION_CODE" >> "$GITHUB_ENV"
+
+      - name: Setup Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+
+      - name: Enable pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@10 --activate
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Build web app and sync Capacitor
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_ENABLE_NATIVE_BACKGROUND_LOCATION: 'true'
+          VITE_ENABLE_MESH_BETA: 'false'
+        run: |
+          pnpm build
+          pnpm exec cap sync android
+
+      - name: Assemble signed release APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          JICOPS_VERSION_NAME: ${{ inputs.version_name }}
+          JICOPS_VERSION_CODE: ${{ inputs.version_code }}
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Verify signature and prepare release files
+        shell: bash
+        env:
+          VERSION_NAME: ${{ inputs.version_name }}
+          VERSION_CODE: ${{ inputs.version_code }}
+        run: |
+          set -euo pipefail
+          APK_SOURCE="android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK_SOURCE"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          if [[ -z "$APKSIGNER" ]]; then
+            echo 'Android SDK apksigner was not found.' >&2
+            exit 1
+          fi
+          "$APKSIGNER" verify --verbose --print-certs "$APK_SOURCE"
+          mkdir -p release-output
+          APK_NAME="JICOPS-${VERSION_NAME}-${VERSION_CODE}.apk"
+          cp "$APK_SOURCE" "release-output/$APK_NAME"
+          (cd release-output && sha256sum "$APK_NAME" > "$APK_NAME.sha256")
+          printf 'App: JICOPS\nVersion: %s\nVersion code: %s\nBranch: %s\nCommit: %s\n' \
+            "$VERSION_NAME" "$VERSION_CODE" "$GITHUB_REF_NAME" "$GITHUB_SHA" \
+            > release-output/BUILD_INFO.txt
+
+      - name: Upload signed APK for maintainer retrieval
+        uses: actions/upload-artifact@v4
+        with:
+          name: JICOPS-${{ inputs.version_name }}-${{ inputs.version_code }}-private-release
+          path: release-output/*
+          if-no-files-found: error
+          retention-days: 14
