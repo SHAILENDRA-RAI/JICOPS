@@ -1,3 +1,8 @@
+export const meshCapability = {
+  enabled: false,
+  reason: "BLE mesh remains disabled until cryptographic verification and Android/iOS physical-device interoperability tests pass.",
+} as const;
+
 export type MeshEventType =
   | "chat.message"
   | "chat.edit"
@@ -50,6 +55,8 @@ export interface MeshEnvelope {
   header: MeshHeader;
   ciphertext: string;
   signature: string;
+  /** Server-signed device membership certificate; relays must preserve it. */
+  certificate?: string;
 }
 
 export interface MeshRelayReceipt {
