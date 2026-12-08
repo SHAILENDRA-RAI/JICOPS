@@ -7,6 +7,7 @@ import { createEmergencyAlert } from "../lib/supabase/emergency";
 import { getCurrentLocation, requestForegroundLocationPermission } from "../lib/platform/location";
 import { queueMeshSos } from "../lib/mesh/sos-bridge";
 import { MeshSOSInbox } from "../components/MeshSOSInbox";
+import { SOSHistory } from "../components/SOSHistory";
 import "../styles/mesh.css";
 
 const categories = ["Medical assistance", "Lost or separated", "Personal safety", "Transport issue", "Other"];
@@ -151,6 +152,7 @@ export function SOS() {
           <small>If there is immediate danger, contact local emergency services first. JICOPS cannot replace emergency services.</small>
         </section>
       )}
+      {membership?.group_id && <SOSHistory groupId={membership.group_id} />}
       {membership?.group_id && user?.id && <MeshSOSInbox groupId={membership.group_id} profileId={user.id} />}
     </div>
   );
