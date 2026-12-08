@@ -1,3 +1,4 @@
+import type { RealtimeChannel } from "@supabase/supabase-js";
 import { supabase } from "./client";
 
 export type EmergencyLocation = {
@@ -128,28 +129,40 @@ export async function updateEmergencyAlertStatus(
   if (!data) throw new Error("The alert was not updated. Check your admin access and refresh the inbox.");
 }
 
-/**
- * Subscribe to group emergency changes using a unique topic for each mounted
- * consumer. The HQ screen mounts SOSHistory while AppShell also mounts
- * SOSAlertRuntime, so a fixed topic would be reused by Supabase and a second
- * .on("postgres_changes", ...) call could happen after the first subscribe().
- */
-export function subscribeToEmergencyAlerts(groupId: string, onChange: () => void) {
-  const instanceId =
-    typeof globalThis.crypto?.randomUUID === "function"
-      ? globalThis.crypto.randomUUID()
-      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+/** Return the alerts already marked as seen by this authenticated profile. */
+export async function listSeenEmergencyAlertIds(groupId: string, profileId: string): Promise<string[]> {
+  const { data, error } = await supabase
+    .from("emergency_alert_views")
+    .select("alert_id")
+    .eq("group_id", groupId)
+    .eq("profile_id", profileId);
+  if (error) throw error;
+  return (data ?? []).map((row) => String(row.alert_id));
+}
 
-  const channel = supabase.channel(`jicops-emergencies:${groupId}:${instanceId}`);
+/** Save a personal seen marker without changing the group-wide SOS status. */
+export async function markEmergencyAlertSeen(groupId: string, alertId: string): Promise<void> {
+  const { error } = await supabase.rpc("mark_emergency_alert_seen", {
+    p_group_id: groupId,
+    p_alert_id: alertId,
+  });
+  if (error) throw error;
+}
 
-  // Register the database listener before subscribing to the channel.
+function realtimeInstanceId(): string {
+  if (typeof globalThis.crypto?.randomUUID === "function") return globalThis.crypto.randomUUID();
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
+/** Give each mounted SOS consumer a unique topic; never add listeners after subscribe(). */
+export function subscribeToEmergencyAlerts(groupId: string, onChange: () => void): RealtimeChannel {
+  const channel = supabase.channel(`jicops-emergencies:${groupId}:${realtimeInstanceId()}`);
   channel.on("postgres_changes", {
     event: "*",
     schema: "public",
     table: "emergency_alerts",
     filter: `group_id=eq.${groupId}`,
   }, onChange);
-
   return channel.subscribe((status) => {
     if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
       console.error("JICOPS emergency Realtime subscription failed:", status, `group=${groupId}`);
@@ -157,16 +170,12 @@ export function subscribeToEmergencyAlerts(groupId: string, onChange: () => void
   });
 }
 
-/** Remove the channel from the Supabase client when its React consumer unmounts. */
-export async function unsubscribeFromEmergencyAlerts(
-  channel: ReturnType<typeof supabase.channel>,
-): Promise<void> {
+/** Fully unregister the channel from the Supabase client registry. */
+export async function unsubscribeFromEmergencyAlerts(channel: RealtimeChannel): Promise<void> {
   try {
     const result = await supabase.removeChannel(channel);
-    if (result !== "ok") {
-      console.warn("JICOPS emergency Realtime channel cleanup:", result);
-    }
-  } catch (error) {
-    console.warn("JICOPS emergency Realtime channel cleanup failed:", error);
+    if (result !== "ok") console.warn("JICOPS emergency channel cleanup:", result);
+  } catch (reason) {
+    console.warn("JICOPS emergency channel cleanup failed:", reason);
   }
 }
