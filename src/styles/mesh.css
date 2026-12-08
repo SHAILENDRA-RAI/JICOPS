@@ -1,0 +1,25 @@
+.jicops-mesh-panel,.jicops-mesh-sos{margin:12px 0;padding:14px 16px;border:1px solid rgba(255,255,255,.12);border-radius:16px;background:linear-gradient(135deg,rgba(21,35,48,.94),rgba(8,14,22,.96));color:#eef4f8}
+.jicops-mesh-panel__head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.jicops-mesh-panel__head>div,.jicops-mesh-sos__heading>div{display:grid;gap:3px}
+.jicops-mesh-panel__eyebrow{display:flex;align-items:center;gap:6px;font-size:10px;letter-spacing:.14em;color:#75d6c4;font-weight:800}
+.jicops-mesh-panel__head b,.jicops-mesh-sos__heading b{font-size:13px}
+.jicops-mesh-panel__head small,.jicops-mesh-sos__heading small{font-size:11px;color:#a8b6c2}
+.jicops-mesh-panel__head button{display:inline-flex;align-items:center;gap:7px;border:1px solid rgba(111,214,194,.35);border-radius:10px;padding:8px 11px;background:rgba(49,144,131,.13);color:#c8fff1;font-size:11px;font-weight:750}
+.jicops-mesh-panel__head button:disabled{opacity:.5}
+.jicops-mesh-panel__notice,.jicops-mesh-panel__error,.jicops-mesh-panel__footnote,.jicops-mesh-sos__disclaimer{display:flex;align-items:flex-start;gap:7px;margin:10px 0 0;font-size:10px;line-height:1.55;color:#a9b9c5}
+.jicops-mesh-panel__error{color:#ffb5a9}
+.jicops-mesh-panel__messages{display:grid;gap:7px;margin-top:12px;max-height:220px;overflow:auto}
+.jicops-mesh-panel__messages article,.jicops-mesh-sos article{padding:10px 12px;border-radius:11px;background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.07)}
+.jicops-mesh-panel__messages article p,.jicops-mesh-sos article p{margin:0 0 5px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.jicops-mesh-panel__messages article small,.jicops-mesh-sos article small{font-size:9px;color:#9aaab7}
+.jicops-mesh-panel__outbox{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px;font-size:10px;color:#b3c2ce}
+.jicops-mesh-panel__outbox span{display:inline-flex;align-items:center;gap:5px;color:#7cd6c4;font-weight:750}
+.jicops-mesh-panel__outbox small{padding:4px 7px;border-radius:7px;background:rgba(255,255,255,.06)}
+.jicops-mesh-panel__footnote{font-size:9px;color:#8093a2}
+.jicops-mesh-sos__heading{display:flex;align-items:center;gap:9px;color:#ffb27d}
+.jicops-mesh-sos__heading small{color:#a8b6c2}
+.jicops-mesh-sos article{margin-top:10px}
+.jicops-mesh-sos__title{display:flex;align-items:center;gap:7px;color:#ffbe8e}
+.jicops-mesh-sos__title b{font-size:12px}
+.jicops-mesh-sos__title time{margin-left:auto;font-size:9px;color:#9aaab7}
+.jicops-mesh-sos article a{display:inline-block;margin:0 0 6px;color:#83d9c8;font-size:11px}
