@@ -64,6 +64,7 @@ export function TrackingProvider({ children }: PropsWithChildren) {
   const startRef = useRef<() => Promise<void>>(async () => undefined);
   const drainNativeRef = useRef<() => Promise<void>>(async () => undefined);
   const queueSignalRef = useRef<(next: LocationSignal, id?: string) => Promise<void>>(async () => undefined);
+  const drainingNativeRef = useRef(false);
 
   const queueSignal = useCallback(async (next: LocationSignal, id?: string) => {
     setSignal(next);
@@ -76,15 +77,35 @@ export function TrackingProvider({ children }: PropsWithChildren) {
   }, [offline]);
 
   const drainNative = useCallback(async () => {
-    if (!user?.id || !membership?.group_id) return;
-    const { samples } = await jicopsNative.drainLocationSamples({ limit: 250 });
-    for (const sample of samples) {
-      await queueSignal({
-        latitude: sample.latitude,
-        longitude: sample.longitude,
-        accuracyM: sample.accuracyM,
-        capturedAt: sample.capturedAt,
-      }, sample.id);
+    if (!user?.id || !membership?.group_id || drainingNativeRef.current) return;
+    drainingNativeRef.current = true;
+    try {
+      // Drain in bounded batches so a long app/WebView outage does not leave
+      // older native samples stranded beyond the first 250 records.
+      while (true) {
+        const { samples } = await jicopsNative.drainLocationSamples({ limit: 250 });
+        if (!samples.length) break;
+        const persistedIds: string[] = [];
+
+        for (const sample of samples) {
+          // queueSignal resolves only after the operation is durably stored in
+          // IndexedDB/SQLite. The stable native sample id makes replay idempotent.
+          await queueSignal({
+            latitude: sample.latitude,
+            longitude: sample.longitude,
+            accuracyM: sample.accuracyM,
+            capturedAt: sample.capturedAt,
+          }, sample.id);
+          persistedIds.push(sample.id);
+        }
+
+        // Acknowledge only after every claimed sample in this batch has been
+        // handled. On failure, its native lease expires and the batch is replayed.
+        await jicopsNative.acknowledgeLocationSamples({ ids: persistedIds });
+        if (samples.length < 250) break;
+      }
+    } finally {
+      drainingNativeRef.current = false;
     }
   }, [user?.id, membership?.group_id, queueSignal]);
 
@@ -96,10 +117,7 @@ export function TrackingProvider({ children }: PropsWithChildren) {
       if (background) await jicopsNative.stopTracking({ revoke: true });
       await initializeOfflineStore();
       if (user?.id) {
-        if (membership?.group_id) {
-          // Do not remove this profile's queued location data for another group.
-          await offlineStore.removeOperations(["location", "location_state"], user.id, membership.group_id);
-        }
+        await offlineStore.removeOperations(["location", "location_state"], user.id);
         await offlineStore.setMeta(trackingMetaKey("locationSharing", user.id), "false");
         await offlineStore.setMeta(trackingMetaKey("backgroundTracking", user.id), "false");
       }
@@ -107,7 +125,6 @@ export function TrackingProvider({ children }: PropsWithChildren) {
       setSharing(false);
       setBackground(false);
       setNativeState("stopped");
-      lastPublished.current = null;
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Location sharing could not be stopped cleanly.");
       throw reason;
@@ -131,8 +148,8 @@ export function TrackingProvider({ children }: PropsWithChildren) {
       await initializeOfflineStore();
       await offlineStore.setMeta(trackingMetaKey("locationSharing", user.id), "true");
       await offlineStore.setMeta(trackingMetaKey("backgroundTracking", user.id), "false");
-      // The location-state event is created before the first sample so queue
-      // order preserves permission state before coordinate delivery.
+      // Queue the state transition before the first coordinate so a new
+      // session cannot try to publish a location before sharing is enabled.
       await offline.queue("location_state", { enabled: true });
       await queueSignal(initialSignal);
 
@@ -162,8 +179,11 @@ export function TrackingProvider({ children }: PropsWithChildren) {
         throw new Error(capabilities.limitation || "Background tracking is not available in this build.");
       }
       const permissions = await jicopsNative.requestTrackingPermissions({ background: true });
-      if (!permissions.foreground || !permissions.background) {
-        throw new Error("Always/background location permission was not granted.");
+      if (!permissions.foreground) {
+        throw new Error("Precise location permission is required. Grant it in Android Settings and try again.");
+      }
+      if (!permissions.background) {
+        throw new Error("Android 11 and later require Location permission → Allow all the time. Open Android Settings → Apps → JICOPS → Permissions → Location, select Allow all the time, then try again.");
       }
 
       stopRef.current?.();
@@ -173,6 +193,9 @@ export function TrackingProvider({ children }: PropsWithChildren) {
       await offlineStore.setMeta(trackingMetaKey("backgroundTracking", user.id), "true");
       await offline.queue("location_state", { enabled: true });
       const result = await jicopsNative.startTracking({ profile: nextProfile });
+      if (result.state !== "running") {
+        throw new Error("Android did not start the location foreground service. Check location and notification permissions, then retry.");
+      }
       setProfileState(nextProfile);
       setSharing(true);
       setBackground(true);
@@ -208,8 +231,8 @@ export function TrackingProvider({ children }: PropsWithChildren) {
     if (background && nativeState === "running") await startBackground(next);
   }, [user?.id, background, nativeState, startBackground]);
 
-  // Keep lifecycle callbacks fresh without tearing down native listeners or the
-  // foreground GPS watcher on every OfflineContext state change.
+  // Keep lifecycle callbacks fresh without tearing down the native event
+  // listeners or foreground GPS watcher on every OfflineContext state change.
   useEffect(() => { startRef.current = start; }, [start]);
   useEffect(() => { drainNativeRef.current = drainNative; }, [drainNative]);
   useEffect(() => { queueSignalRef.current = queueSignal; }, [queueSignal]);
@@ -228,13 +251,15 @@ export function TrackingProvider({ children }: PropsWithChildren) {
     });
 
     void initializeOfflineStore().then(async () => {
-      if (!active || !user?.id) return;
+      if (!active) return;
+      if (!user?.id) return;
       const preferenceKey = trackingMetaKey("locationSharing", user.id);
       const savedPreference = await offlineStore.getMeta(preferenceKey);
       const legacyPreference = await offlineStore.getMeta("locationSharing");
       if ((savedPreference === undefined || savedPreference === null) && legacyPreference !== undefined && legacyPreference !== null) {
-        // A legacy device-global preference cannot safely be assigned to this
-        // profile. Stop a restored session and request explicit opt-in again.
+        // The old preference was device-global and cannot safely be assigned
+        // to this profile. Stop a potentially restored native session and ask
+        // this member to opt in explicitly from My Identity.
         await offlineStore.setMeta(preferenceKey, "false");
         await offlineStore.setMeta(trackingMetaKey("backgroundTracking", user.id), "false");
         await jicopsNative.stopTracking({ revoke: true }).catch(() => undefined);
@@ -275,7 +300,14 @@ export function TrackingProvider({ children }: PropsWithChildren) {
     }).catch(() => undefined);
 
     void jicopsNative.addListener("trackingStateChanged", ({ state }) => {
-      if (active) setNativeState(state);
+      if (active) {
+        setNativeState(state);
+        if (state === "permission_required" || state === "unavailable") {
+          setSharing(false);
+          setBackground(false);
+          setError("Android stopped background tracking. Recheck location permission, notification permission and device location settings.");
+        }
+      }
     }).then((handle) => {
       if (active) stateHandle = handle;
       else void handle.remove();
