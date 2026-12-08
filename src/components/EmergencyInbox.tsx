@@ -12,11 +12,14 @@ import {
 import { SectionTitle } from "./ui";
 import {
   listEmergencyAlerts,
-  subscribeToEmergencyAlerts,
   updateEmergencyAlertStatus,
   type EmergencyAlert,
   type EmergencyStatus,
 } from "../lib/supabase/emergency";
+import {
+  subscribeToEmergencyAlerts,
+  unsubscribeFromEmergencyAlerts,
+} from "../lib/supabase/emergencyRealtime";
 import "../styles/operations-emergency.css";
 
 type Filter = "active" | "acknowledged" | "resolved" | "all";
@@ -77,8 +80,11 @@ export function EmergencyInbox({ groupId, userId }: { groupId: string; userId: s
   useEffect(() => {
     void refresh();
     if (!groupId) return;
+
     const channel = subscribeToEmergencyAlerts(groupId, () => void refresh(true));
-    return () => { void channel.unsubscribe(); };
+    return () => {
+      void unsubscribeFromEmergencyAlerts(channel);
+    };
   }, [groupId, refresh]);
 
   const counts = useMemo(() => ({
