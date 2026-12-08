@@ -53,7 +53,7 @@ class JicopsMeshPlugin : Plugin() {
         val ble = manager?.isAvailable() == true
         val secure = prefs.getBoolean("consent", false) && prefs.getBoolean("securityReady", false) &&
             (prefs.getString("certificateExpiresAt", "")?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() > System.currentTimeMillis() }.getOrDefault(false) } == true)
-        val runtimePermissions = if (Build.VERSION.SDK_INT >= 31) hasPermission(Manifest.permission.BLUETOOTH_SCAN) && hasPermission(Manifest.permission.BLUETOOTH_CONNECT) && hasPermission(Manifest.permission.BLUETOOTH_ADVERTISE) else hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+        val runtimePermissions = if (Build.VERSION.SDK_INT >= 31) hasAndroidPermission(Manifest.permission.BLUETOOTH_SCAN) && hasAndroidPermission(Manifest.permission.BLUETOOTH_CONNECT) && hasAndroidPermission(Manifest.permission.BLUETOOTH_ADVERTISE) else hasAndroidPermission(Manifest.permission.ACCESS_FINE_LOCATION)
         val supported = ble && secure && Build.VERSION.SDK_INT >= 31
         call.resolve(JSObject()
             .put("supported", supported).put("canAdvertise", ble && runtimePermissions).put("canScan", ble && runtimePermissions)
@@ -67,16 +67,18 @@ class JicopsMeshPlugin : Plugin() {
             }))
     }
 
+    // This intentionally overrides Capacitor's generic requestPermissions bridge method
+    // because JICOPS returns the { granted, missing } shape expected by its JS wrapper.
     @PluginMethod
-    fun requestPermissions(call: PluginCall) {
+    override fun requestPermissions(call: PluginCall) {
         if (Build.VERSION.SDK_INT >= 31) {
             when {
-                !hasPermission(Manifest.permission.BLUETOOTH_SCAN) -> requestPermissionForAlias("bluetoothScan", call, "scanGranted")
-                !hasPermission(Manifest.permission.BLUETOOTH_CONNECT) -> requestPermissionForAlias("bluetoothConnect", call, "connectGranted")
-                !hasPermission(Manifest.permission.BLUETOOTH_ADVERTISE) -> requestPermissionForAlias("bluetoothAdvertise", call, "advertiseGranted")
+                !hasAndroidPermission(Manifest.permission.BLUETOOTH_SCAN) -> requestPermissionForAlias("bluetoothScan", call, "scanGranted")
+                !hasAndroidPermission(Manifest.permission.BLUETOOTH_CONNECT) -> requestPermissionForAlias("bluetoothConnect", call, "connectGranted")
+                !hasAndroidPermission(Manifest.permission.BLUETOOTH_ADVERTISE) -> requestPermissionForAlias("bluetoothAdvertise", call, "advertiseGranted")
                 else -> call.resolve(JSObject().put("granted", true).put("missing", JSArray()))
             }
-        } else if (!hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)) {
+        } else if (!hasAndroidPermission(Manifest.permission.ACCESS_FINE_LOCATION)) {
             requestPermissionForAlias("legacyLocation", call, "legacyGranted")
         } else {
             call.resolve(JSObject().put("granted", true).put("missing", JSArray()))
@@ -91,15 +93,15 @@ class JicopsMeshPlugin : Plugin() {
     private fun continuePermissions(call: PluginCall) {
         if (Build.VERSION.SDK_INT >= 31) {
             when {
-                !hasPermission(Manifest.permission.BLUETOOTH_SCAN) -> requestPermissionForAlias("bluetoothScan", call, "scanGranted")
-                !hasPermission(Manifest.permission.BLUETOOTH_CONNECT) -> requestPermissionForAlias("bluetoothConnect", call, "connectGranted")
-                !hasPermission(Manifest.permission.BLUETOOTH_ADVERTISE) -> requestPermissionForAlias("bluetoothAdvertise", call, "advertiseGranted")
+                !hasAndroidPermission(Manifest.permission.BLUETOOTH_SCAN) -> requestPermissionForAlias("bluetoothScan", call, "scanGranted")
+                !hasAndroidPermission(Manifest.permission.BLUETOOTH_CONNECT) -> requestPermissionForAlias("bluetoothConnect", call, "connectGranted")
+                !hasAndroidPermission(Manifest.permission.BLUETOOTH_ADVERTISE) -> requestPermissionForAlias("bluetoothAdvertise", call, "advertiseGranted")
                 else -> call.resolve(JSObject().put("granted", true).put("missing", JSArray()))
             }
-        } else if (hasPermission(Manifest.permission.ACCESS_FINE_LOCATION)) call.resolve(JSObject().put("granted", true).put("missing", JSArray())) else call.resolve(JSObject().put("granted", false).put("missing", JSArray().put("ACCESS_FINE_LOCATION")))
+        } else if (hasAndroidPermission(Manifest.permission.ACCESS_FINE_LOCATION)) call.resolve(JSObject().put("granted", true).put("missing", JSArray())) else call.resolve(JSObject().put("granted", false).put("missing", JSArray().put("ACCESS_FINE_LOCATION")))
     }
 
-    private fun hasPermission(permission: String): Boolean = Build.VERSION.SDK_INT < 23 || ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+    private fun hasAndroidPermission(permission: String): Boolean = Build.VERSION.SDK_INT < 23 || ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
     @PluginMethod
     fun configure(call: PluginCall) {
@@ -198,7 +200,6 @@ class JicopsMeshPlugin : Plugin() {
         val raw = value.toByteArray().let { if (it.size > 32) it.copyOfRange(it.size - 32, it.size) else it }
         return ByteArray(32 - raw.size) + raw
     }
-    private fun hexToBytes(value: String): ByteArray = ByteArray(value.length / 2) { i -> value.substring(i * 2, i * 2 + 2).toInt(16).toByte() }
     private fun b64(bytes: ByteArray) = android.util.Base64.encodeToString(bytes, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING)
     private fun unb64(value: String) = android.util.Base64.decode(value, android.util.Base64.URL_SAFE or android.util.Base64.NO_WRAP or android.util.Base64.NO_PADDING)
 
@@ -217,6 +218,9 @@ class JicopsMeshPlugin : Plugin() {
     }
 
     companion object {
+        private fun hexToBytes(value: String): ByteArray = ByteArray(value.length / 2) { i ->
+            value.substring(i * 2, i * 2 + 2).toInt(16).toByte()
+        }
         private val HEX_PREFIX = hexToBytes("3059301306072A8648CE3D020106082A8648CE3D030107034200")
     }
 
