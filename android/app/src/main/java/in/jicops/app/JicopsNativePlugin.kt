@@ -138,8 +138,8 @@ class JicopsNativePlugin : Plugin() {
 
     @PluginMethod
     fun requestTrackingPermissions(call: PluginCall) {
-        val foreground = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        if (!foreground) requestPermissionForAlias("foregroundLocation", call, "foregroundPermissionCallback")
+        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (!fine) requestPermissionForAlias("foregroundLocation", call, "foregroundPermissionCallback")
         else requestBackgroundIfNeeded(call)
     }
 
@@ -187,10 +187,21 @@ class JicopsNativePlugin : Plugin() {
         call.resolve(JSObject().put("state", state))
     }
 
+    /** Claim native samples without deleting them; JS must acknowledge after persistence. */
     @PluginMethod
     fun drainLocationSamples(call: PluginCall) {
         val array = JSArray()
-        store.drain(call.getInt("limit", 250)!!).forEach { array.put(it) }
+        store.claim(call.getInt("limit", 250)!!).forEach { array.put(it) }
         call.resolve(JSObject().put("samples", array))
+    }
+
+    @PluginMethod
+    fun acknowledgeLocationSamples(call: PluginCall) {
+        val source = call.getArray("ids") ?: JSArray()
+        val ids = (0 until source.length()).mapNotNull { index ->
+            runCatching { source.getString(index) }.getOrNull()?.takeIf { it.isNotBlank() }
+        }
+        val acknowledged = store.acknowledge(ids)
+        call.resolve(JSObject().put("acknowledged", acknowledged))
     }
 }

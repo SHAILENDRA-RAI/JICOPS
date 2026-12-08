@@ -64,6 +64,7 @@ export function TrackingProvider({ children }: PropsWithChildren) {
   const startRef = useRef<() => Promise<void>>(async () => undefined);
   const drainNativeRef = useRef<() => Promise<void>>(async () => undefined);
   const queueSignalRef = useRef<(next: LocationSignal, id?: string) => Promise<void>>(async () => undefined);
+  const drainingNativeRef = useRef(false);
 
   const queueSignal = useCallback(async (next: LocationSignal, id?: string) => {
     setSignal(next);
@@ -76,15 +77,35 @@ export function TrackingProvider({ children }: PropsWithChildren) {
   }, [offline]);
 
   const drainNative = useCallback(async () => {
-    if (!user?.id || !membership?.group_id) return;
-    const { samples } = await jicopsNative.drainLocationSamples({ limit: 250 });
-    for (const sample of samples) {
-      await queueSignal({
-        latitude: sample.latitude,
-        longitude: sample.longitude,
-        accuracyM: sample.accuracyM,
-        capturedAt: sample.capturedAt,
-      }, sample.id);
+    if (!user?.id || !membership?.group_id || drainingNativeRef.current) return;
+    drainingNativeRef.current = true;
+    try {
+      // Drain in bounded batches so a long app/WebView outage does not leave
+      // older native samples stranded beyond the first 250 records.
+      while (true) {
+        const { samples } = await jicopsNative.drainLocationSamples({ limit: 250 });
+        if (!samples.length) break;
+        const persistedIds: string[] = [];
+
+        for (const sample of samples) {
+          // queueSignal resolves only after the operation is durably stored in
+          // IndexedDB/SQLite. The stable native sample id makes replay idempotent.
+          await queueSignal({
+            latitude: sample.latitude,
+            longitude: sample.longitude,
+            accuracyM: sample.accuracyM,
+            capturedAt: sample.capturedAt,
+          }, sample.id);
+          persistedIds.push(sample.id);
+        }
+
+        // Acknowledge only after every claimed sample in this batch has been
+        // handled. On failure, its native lease expires and the batch is replayed.
+        await jicopsNative.acknowledgeLocationSamples({ ids: persistedIds });
+        if (samples.length < 250) break;
+      }
+    } finally {
+      drainingNativeRef.current = false;
     }
   }, [user?.id, membership?.group_id, queueSignal]);
 
@@ -158,8 +179,11 @@ export function TrackingProvider({ children }: PropsWithChildren) {
         throw new Error(capabilities.limitation || "Background tracking is not available in this build.");
       }
       const permissions = await jicopsNative.requestTrackingPermissions({ background: true });
-      if (!permissions.foreground || !permissions.background) {
-        throw new Error("Always/background location permission was not granted.");
+      if (!permissions.foreground) {
+        throw new Error("Precise location permission is required. Grant it in Android Settings and try again.");
+      }
+      if (!permissions.background) {
+        throw new Error("Android 11 and later require Location permission → Allow all the time. Open Android Settings → Apps → JICOPS → Permissions → Location, select Allow all the time, then try again.");
       }
 
       stopRef.current?.();
@@ -169,6 +193,9 @@ export function TrackingProvider({ children }: PropsWithChildren) {
       await offlineStore.setMeta(trackingMetaKey("backgroundTracking", user.id), "true");
       await offline.queue("location_state", { enabled: true });
       const result = await jicopsNative.startTracking({ profile: nextProfile });
+      if (result.state !== "running") {
+        throw new Error("Android did not start the location foreground service. Check location and notification permissions, then retry.");
+      }
       setProfileState(nextProfile);
       setSharing(true);
       setBackground(true);
@@ -265,7 +292,7 @@ export function TrackingProvider({ children }: PropsWithChildren) {
 
     void jicopsNative.addListener("locationSample", () => {
       void drainNativeRef.current().catch((reason) => {
-        if (active) setError(reason instanceof Error ? reason.message : "Native location samples could not be synced locally.");
+        if (active) setError(reason instanceof Error ? reason.message : "Native location samples could not be saved locally.");
       });
     }).then((handle) => {
       if (active) locationHandle = handle;
@@ -273,7 +300,14 @@ export function TrackingProvider({ children }: PropsWithChildren) {
     }).catch(() => undefined);
 
     void jicopsNative.addListener("trackingStateChanged", ({ state }) => {
-      if (active) setNativeState(state);
+      if (active) {
+        setNativeState(state);
+        if (state === "permission_required" || state === "unavailable") {
+          setSharing(false);
+          setBackground(false);
+          setError("Android stopped background tracking. Recheck location permission, notification permission and device location settings.");
+        }
+      }
     }).then((handle) => {
       if (active) stateHandle = handle;
       else void handle.remove();

@@ -5,10 +5,14 @@ import { useAuth } from "../contexts/AuthContext";
 import { useOffline } from "../contexts/OfflineContext";
 import { createEmergencyAlert } from "../lib/supabase/emergency";
 import { getCurrentLocation, requestForegroundLocationPermission } from "../lib/platform/location";
+import { queueMeshSos } from "../lib/mesh/sos-bridge";
+import { MeshSOSInbox } from "../components/MeshSOSInbox";
+import { SOSHistory } from "../components/SOSHistory";
+import "../styles/mesh.css";
 
 const categories = ["Medical assistance", "Lost or separated", "Personal safety", "Transport issue", "Other"];
 
-type SubmissionState = { id: string; delivery: "saved" | "queued" } | null;
+type SubmissionState = { id: string; delivery: "saved" | "queued"; meshQueued?: boolean } | null;
 
 function isNetworkFailure(reason: unknown) {
   const message = reason instanceof Error ? reason.message : String(reason ?? "");
@@ -61,7 +65,9 @@ export function SOS() {
 
       if (!offline.networkOnline || !offline.supabaseOnline) {
         const queuedId = await offline.queue("emergency", payload, clientId);
-        setSubmission({ id: queuedId, delivery: "queued" });
+        let meshQueued = false;
+        try { await queueMeshSos({ groupId: membership.group_id, profileId: user.id, clientId, category, detail, location }); meshQueued = true; } catch { /* Retain normal offline SOS queue and do not imply mesh delivery. */ }
+        setSubmission({ id: queuedId, delivery: "queued", meshQueued });
         return;
       }
 
@@ -105,6 +111,7 @@ export function SOS() {
               : "The alert is saved locally and will retry when connectivity returns. It has not yet been confirmed by the JICOPS server or delivered to another person."}
           </p>
           <p>Reference: <b>{submission.id.slice(0, 8)}</b></p>
+          {submission.meshQueued && <p>An encrypted SOS envelope was queued locally for nearby mesh relay. This does not confirm that another crew member received or read it.</p>}
           <Link to="/app/hq">Return to HQ</Link>
         </section>
       ) : (
@@ -145,6 +152,8 @@ export function SOS() {
           <small>If there is immediate danger, contact local emergency services first. JICOPS cannot replace emergency services.</small>
         </section>
       )}
+      {membership?.group_id && <SOSHistory groupId={membership.group_id} />}
+      {membership?.group_id && user?.id && <MeshSOSInbox groupId={membership.group_id} profileId={user.id} />}
     </div>
   );
 }

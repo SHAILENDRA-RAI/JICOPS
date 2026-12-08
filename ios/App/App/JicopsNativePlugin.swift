@@ -251,5 +251,6 @@ public final class JicopsNativePlugin: CAPPlugin, CAPBridgedPlugin {
 final class JicopsBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(JicopsNativePlugin())
+        bridge?.registerPluginInstance(JicopsMeshPlugin())
     }
 }

@@ -35,6 +35,8 @@ jobs:
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_ENABLE_NATIVE_BACKGROUND_LOCATION: ${{ github.ref != 'refs/heads/main' && 'true' || 'false' }}
+          VITE_ENABLE_MESH_BETA: "false"
         run: pnpm build
 
       - name: Setup Java

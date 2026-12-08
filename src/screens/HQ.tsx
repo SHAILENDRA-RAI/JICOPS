@@ -6,11 +6,14 @@ import { ArrowLink, Eyebrow, SectionTitle, StatusDot } from "../components/ui";
 import { useCrew } from "../hooks/useCrew";
 import { useMissionContent } from "../hooks/useMissionContent";
 import { useOffline } from "../contexts/OfflineContext";
+import { useAuth } from "../contexts/AuthContext";
+import { SOSHistory } from "../components/SOSHistory";
 
 export function HQ() {
   const { crew: members, loading: crewLoading, error: crewError, refresh } = useCrew();
   const missionContent = useMissionContent();
   const offline = useOffline();
+  const { membership } = useAuth();
   const [checkinBusy, setCheckinBusy] = useState(false);
   const [checkedIn, setCheckedIn] = useState(false);
   const [checkinError, setCheckinError] = useState<string | null>(null);
@@ -63,6 +66,8 @@ export function HQ() {
           <small>{new Date().toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" })}</small>
         </div>
       </section>
+
+      {membership?.group_id && <SOSHistory groupId={membership.group_id} />}
 
       <section className="stats-grid" aria-label="Live crew statistics">
         {stats.map((stat, index) => (

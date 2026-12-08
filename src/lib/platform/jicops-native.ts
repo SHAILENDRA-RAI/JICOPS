@@ -27,7 +27,10 @@ interface JicopsNativePlugin {
   pauseTracking(): Promise<{ state: NativeTrackingState }>;
   resumeTracking(): Promise<{ state: NativeTrackingState }>;
   stopTracking(options: { revoke: boolean }): Promise<{ state: NativeTrackingState }>;
+  /** Returns leased samples. They remain native-persisted until acknowledged. */
   drainLocationSamples(options: { limit: number }): Promise<{ samples: NativeLocationSample[] }>;
+  /** Deletes native samples only after JS has persisted them in the shared offline queue. */
+  acknowledgeLocationSamples(options: { ids: string[] }): Promise<{ acknowledged: number }>;
   startCompass(): Promise<{ available: boolean }>;
   stopCompass(): Promise<{ stopped: boolean }>;
   addListener(
