@@ -11,6 +11,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(JicopsNativePlugin.class);
+        registerPlugin(JicopsMeshPlugin.class);
         super.onCreate(savedInstanceState);
 
         NotificationManager manager = getSystemService(NotificationManager.class);
