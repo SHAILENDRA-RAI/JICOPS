@@ -2,10 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, Clock3, ExternalLink, MapPin, RefreshCw, ShieldCheck } from "lucide-react";
 import {
   listEmergencyAlerts,
-  subscribeToEmergencyAlerts,
   type EmergencyAlert,
   type EmergencyStatus,
 } from "../lib/supabase/emergency";
+import {
+  subscribeToEmergencyAlerts,
+  unsubscribeFromEmergencyAlerts,
+} from "../lib/supabase/emergencyRealtime";
 import "../styles/sos-alerts.css";
 
 type Filter = "all" | EmergencyStatus;
@@ -62,7 +65,7 @@ export function SOSHistory({ groupId }: { groupId: string }) {
     void refresh();
     if (!groupId) return;
     const channel = subscribeToEmergencyAlerts(groupId, () => void refresh(true));
-    return () => { void channel.unsubscribe(); };
+    return () => { void unsubscribeFromEmergencyAlerts(channel); };
   }, [groupId, refresh]);
 
   const counts = useMemo(() => ({
