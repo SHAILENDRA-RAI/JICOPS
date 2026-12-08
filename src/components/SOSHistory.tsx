@@ -2,13 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, Clock3, ExternalLink, MapPin, RefreshCw, ShieldCheck } from "lucide-react";
 import {
   listEmergencyAlerts,
+  subscribeToEmergencyAlerts,
+  unsubscribeFromEmergencyAlerts,
   type EmergencyAlert,
   type EmergencyStatus,
 } from "../lib/supabase/emergency";
-import {
-  subscribeToEmergencyAlerts,
-  unsubscribeFromEmergencyAlerts,
-} from "../lib/supabase/emergencyRealtime";
 import "../styles/sos-alerts.css";
 
 type Filter = "all" | EmergencyStatus;
