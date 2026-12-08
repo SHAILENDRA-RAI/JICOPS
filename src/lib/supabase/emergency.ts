@@ -128,14 +128,45 @@ export async function updateEmergencyAlertStatus(
   if (!data) throw new Error("The alert was not updated. Check your admin access and refresh the inbox.");
 }
 
+/**
+ * Subscribe to group emergency changes using a unique topic for each mounted
+ * consumer. The HQ screen mounts SOSHistory while AppShell also mounts
+ * SOSAlertRuntime, so a fixed topic would be reused by Supabase and a second
+ * .on("postgres_changes", ...) call could happen after the first subscribe().
+ */
 export function subscribeToEmergencyAlerts(groupId: string, onChange: () => void) {
-  return supabase
-    .channel(`jicops-emergencies:${groupId}`)
-    .on("postgres_changes", {
-      event: "*",
-      schema: "public",
-      table: "emergency_alerts",
-      filter: `group_id=eq.${groupId}`,
-    }, onChange)
-    .subscribe();
+  const instanceId =
+    typeof globalThis.crypto?.randomUUID === "function"
+      ? globalThis.crypto.randomUUID()
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+
+  const channel = supabase.channel(`jicops-emergencies:${groupId}:${instanceId}`);
+
+  // Register the database listener before subscribing to the channel.
+  channel.on("postgres_changes", {
+    event: "*",
+    schema: "public",
+    table: "emergency_alerts",
+    filter: `group_id=eq.${groupId}`,
+  }, onChange);
+
+  return channel.subscribe((status) => {
+    if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+      console.error("JICOPS emergency Realtime subscription failed:", status, `group=${groupId}`);
+    }
+  });
+}
+
+/** Remove the channel from the Supabase client when its React consumer unmounts. */
+export async function unsubscribeFromEmergencyAlerts(
+  channel: ReturnType<typeof supabase.channel>,
+): Promise<void> {
+  try {
+    const result = await supabase.removeChannel(channel);
+    if (result !== "ok") {
+      console.warn("JICOPS emergency Realtime channel cleanup:", result);
+    }
+  } catch (error) {
+    console.warn("JICOPS emergency Realtime channel cleanup failed:", error);
+  }
 }
