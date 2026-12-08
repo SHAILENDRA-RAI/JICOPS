@@ -5,6 +5,7 @@ import { PushNotifications } from "@capacitor/push-notifications";
 import { useAuth } from "../contexts/AuthContext";
 import { platform } from "../lib/platform/native";
 import { enablePush, getPushEnabled } from "../lib/supabase/push";
+import { shouldAlarmForSosStatus } from "../lib/sos-alert-state";
 import {
   listEmergencyAlerts,
   subscribeToEmergencyAlerts,
@@ -81,7 +82,7 @@ export function SOSAlertRuntime() {
   const seenRef = useRef<string[]>([]);
 
   const unseenAlerts = useMemo(() => alerts.filter((alert) =>
-    alert.status === "active" &&
+    shouldAlarmForSosStatus(alert.status) &&
     alert.profile_id !== userId &&
     !seenIds.includes(alert.id)
   ), [alerts, seenIds, userId]);
@@ -329,7 +330,7 @@ export function SOSAlertRuntime() {
       {unseenAlerts.length > 0 && (
         <aside className="jicops-sos-alert-stack" aria-live="assertive" aria-label="Active SOS alerts">
           <div className="jicops-sos-stack-heading">
-            <span><AlertTriangle size={17} /> ACTIVE SOS · {unseenAlerts.length} UNSEEN</span>
+            <span><AlertTriangle size={17} /> UNRESOLVED SOS · {unseenAlerts.length} UNSEEN</span>
             <b>Emergency signal</b>
           </div>
           {unseenAlerts.slice(0, 3).map((alert) => {
@@ -342,6 +343,7 @@ export function SOSAlertRuntime() {
                   <span className="jicops-sos-category">{alert.category}</span>
                   <h3>{reporter} needs assistance</h3>
                   {alert.detail && <p>{alert.detail}</p>}
+                  {alert.status === "acknowledged" && <span className="jicops-sos-acknowledged">ACKNOWLEDGED · Assistance coordination started; this alert remains active until resolved.</span>}
                   <small>Received {new Date(alert.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · Ref {alert.id.slice(0, 8).toUpperCase()}</small>
                 </div>
                 <div className="jicops-sos-alert-actions">
@@ -365,7 +367,7 @@ export function SOSAlertRuntime() {
               </button>
             </div>
           </footer>
-          <p className="jicops-sos-local-note">Silencing applies only to this device. Other crew devices keep alerting until their users see the alert or an administrator changes its status.</p>
+          <p className="jicops-sos-local-note">Silencing applies only to this device. Other crew devices keep alerting until they mark the alert seen or an administrator resolves it. Acknowledgement does not stop the group alarm.</p>
         </aside>
       )}
 
