@@ -166,3 +166,53 @@
   inset: 0;
   color: var(--muted);
 }
+
+/* JICOPS · member-visible SOS history */
+.sos-history { margin: 26px 0 32px; padding: 22px; border: 1px solid #39323a; border-radius: 20px; background: linear-gradient(145deg, #151319, #101014); }
+.sos-history-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.sos-history-heading small { color: #b8a8cf; font-size: 8px; font-weight: 850; letter-spacing: .14em; text-transform: uppercase; }
+.sos-history-heading h2 { margin: 7px 0 5px; color: #f6f0fa; font-size: 21px; letter-spacing: -.03em; }
+.sos-history-heading p { margin: 0; max-width: 620px; color: #a9a2ae; font-size: 10px; line-height: 1.6; }
+.sos-history-refresh { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 12px; border: 1px solid #403744; border-radius: 9px; background: #1b1720; color: #ded2ed; font-size: 8px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.sos-history-refresh:disabled { opacity: .5; }
+.sos-history-counts { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 8px; margin: 18px 0 13px; }
+.sos-history-counts > div { display: flex; align-items: center; justify-content: space-between; gap: 7px; padding: 10px 12px; border: 1px solid #302c34; border-radius: 10px; background: #0d0c10; }
+.sos-history-counts span { color: #a9a2ae; font-size: 7px; text-transform: uppercase; letter-spacing: .08em; }
+.sos-history-counts b { color: #e8e0eb; font-size: 18px; font-weight: 700; }
+.sos-history-counts .active b { color: #ff8585; }
+.sos-history-counts .acknowledged b { color: #f4c75e; }
+.sos-history-counts .resolved b { color: #64dba8; }
+.sos-history-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.sos-history-filters button { min-height: 30px; padding: 0 11px; border: 1px solid #35313a; border-radius: 100px; background: transparent; color: #aaa3b0; font-size: 8px; font-weight: 750; text-transform: uppercase; }
+.sos-history-filters button.active { border-color: #70558d; background: #2b2137; color: #f1e5ff; }
+.sos-history-list { display: grid; gap: 8px; }
+.sos-history-item { padding: 14px; border: 1px solid #35313a; border-radius: 13px; background: #111015; }
+.sos-history-item.active { border-left: 3px solid #ff666e; }
+.sos-history-item.acknowledged { border-left: 3px solid #e8bd54; }
+.sos-history-item.resolved { border-left: 3px solid #42bf8c; }
+.sos-history-item-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sos-history-status { display: inline-flex; align-items: center; gap: 6px; font-size: 8px; font-weight: 850; letter-spacing: .08em; text-transform: uppercase; }
+.sos-history-status.active { color: #ff8585; }
+.sos-history-status.acknowledged { color: #f4c75e; }
+.sos-history-status.resolved { color: #64dba8; }
+.sos-history-item time { color: #88818c; font-size: 8px; }
+.sos-history-category { display: block; margin-top: 8px; color: #e2d8eb; font-size: 12px; font-weight: 800; }
+.sos-history-reporter { margin-top: 4px; color: #b3aab9; font-size: 9px; }
+.sos-history-detail { margin: 9px 0 0; color: #d5cedb; font-size: 10px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sos-history-meta { display: flex; flex-wrap: wrap; gap: 7px 13px; margin-top: 10px; color: #8f8996; font-size: 8px; line-height: 1.5; }
+.sos-history-map { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; color: #c7b0ff; font-size: 8px; font-weight: 800; text-decoration: none; }
+.sos-history-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; min-height: 115px; color: #96909d; text-align: center; font-size: 9px; }
+.sos-history-empty b { color: #e3dce8; font-size: 11px; }
+.sos-history-error { margin: 10px 0; padding: 10px 12px; border: 1px solid #71353c; border-radius: 9px; background: #251115; color: #ffb2b2; font-size: 9px; }
+.sos-history-disclaimer { margin: 13px 0 0; color: #837c88; font-size: 8px; line-height: 1.55; }
+.jicops-sos-acknowledged { display: inline-flex; margin: 5px 8px 0 0; color: #f4d37e; font-size: 8px; font-weight: 850; line-height: 1.5; letter-spacing: .04em; }
+@media (max-width: 700px) {
+  .sos-history { padding: 15px 12px; }
+  .sos-history-heading { flex-direction: column; }
+  .sos-history-refresh { align-self: flex-start; }
+  .sos-history-counts { gap: 5px; }
+  .sos-history-counts > div { align-items: flex-start; flex-direction: column-reverse; padding: 8px; }
+  .sos-history-counts b { font-size: 16px; }
+  .sos-history-counts span { font-size: 6px; }
+  .sos-history-item-top { align-items: flex-start; flex-direction: column; }
+}
