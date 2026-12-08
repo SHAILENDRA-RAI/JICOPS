@@ -17,9 +17,13 @@ export interface MeshOutboxRecord {
 
 export interface MeshInboxRecord {
   eventId: string;
-  envelope: MeshEnvelope;
+  envelope: MeshEnvelope & { certificate?: string };
   receivedAt: string;
   processed: boolean;
+  verified?: boolean;
+  decryptedPayload?: unknown;
+  sourceProfileId?: string;
+  sourceDeviceId?: string;
 }
 
 export interface MeshSeenRecord {
@@ -129,6 +133,10 @@ export class MeshStore {
 
   async pendingInbox(): Promise<MeshInboxRecord[]> {
     return this.ready().getAllFromIndex("inbox", "processed", false);
+  }
+
+  async getInbox(): Promise<MeshInboxRecord[]> {
+    return this.ready().getAll("inbox");
   }
 
   async markProcessed(eventId: string): Promise<void> {
