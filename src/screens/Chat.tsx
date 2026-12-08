@@ -44,8 +44,11 @@ import {
   type ChatMessage,
 } from "../lib/supabase/chat";
 import { supabase } from "../lib/supabase/client";
+import { queueMeshChatMessage } from "../lib/mesh/chat-bridge";
+import { MeshChatPanel } from "../components/MeshChatPanel";
 import type { Member } from "../types";
 import "../styles/chat.css";
+import "../styles/mesh.css";
 
 const EMOJIS = ["😀", "😂", "🥹", "😍", "🤝", "🙌", "👏", "👍", "👀", "🔥", "🚀", "💯", "❤️", "🧡", "💙", "🎉", "⚡", "🙏", "😎", "🤔", "💪", "✅", "📍", "✨"];
 const STICKERS = ["🚀", "🔥", "🙌", "💪", "🎯", "🧡", "⚡", "🏆", "🤝", "💯", "🥳", "👑"];
@@ -410,7 +413,19 @@ export function Chat() {
       void refreshConversations();
       if (selectedIdRef.current === selectedConversation.id) void loadMessages(selectedConversation.id);
     } catch (reason) {
-      setFeedback(reason instanceof Error ? reason.message : "Message could not be sent.");
+      const message = reason instanceof Error ? reason.message : "Message could not be sent.";
+      if (/failed to fetch|network|offline|timeout|connection|load failed|internet/i.test(message)) {
+        try {
+          const eventId = await queueMeshChatMessage({ groupId, profileId: userId, conversationId: selectedConversation.id, body: text, mentions: selectedMentions, replyToId: replyingTo?.id ?? null });
+          setBody(""); setReplyingTo(null); setMentionIds([]); setMentionQuery(null);
+          setFeedback("Encrypted message queued locally (" + eventId.slice(0, 8) + "). Recipient delivery is not yet confirmed.");
+          return;
+        } catch (meshReason) {
+          setFeedback(message + " Mesh fallback unavailable: " + (meshReason instanceof Error ? meshReason.message : "mesh is not enabled"));
+          return;
+        }
+      }
+      setFeedback(message);
     } finally {
       setSending(false);
       composerRef.current?.focus();
@@ -744,6 +759,8 @@ export function Chat() {
                 <div className="chat-window-title">{selectedOtherMember?.profileId ? <Link className="chat-window-name-link" to={`/app/crew/${encodeURIComponent(selectedOtherMember.profileId)}`}>{selectedTitle}</Link> : <b>{selectedTitle}</b>}<span>{selectedIsGroup ? `${members.length} authorised crew members` : selectedOtherMember?.role || "Private chat"}</span></div>
                 <div className="chat-window-actions"><span className="chat-live-status"><i /> REAL-TIME</span></div>
               </header>
+
+              {groupId && userId && <MeshChatPanel groupId={groupId} profileId={userId} conversationId={selectedConversation.id} />}
 
               {pinnedMessage && (
                 <button
