@@ -43,3 +43,4 @@ export const jicopsMesh = {
   onMessageReceived(listener: (event: MeshReceivedEvent) => void) { return nativeMesh.addListener("meshMessageReceived", listener); },
   onRelayReceipt(listener: (receipt: MeshRelayReceipt) => void) { return nativeMesh.addListener("meshRelayReceipt", listener); },
 };
+
