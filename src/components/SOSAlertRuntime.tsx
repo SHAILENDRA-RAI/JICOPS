@@ -5,15 +5,15 @@ import { PushNotifications } from "@capacitor/push-notifications";
 import { useAuth } from "../contexts/AuthContext";
 import { platform } from "../lib/platform/native";
 import { enablePush, getPushEnabled } from "../lib/supabase/push";
-import { shouldAlarmForSosStatus } from "../lib/sos-alert-state";
+import { getUnseenSosAlerts } from "../lib/sos-alert-state";
 import {
   listEmergencyAlerts,
-  type EmergencyAlert,
-} from "../lib/supabase/emergency";
-import {
+  listSeenEmergencyAlertIds,
+  markEmergencyAlertSeen,
   subscribeToEmergencyAlerts,
   unsubscribeFromEmergencyAlerts,
-} from "../lib/supabase/emergencyRealtime";
+  type EmergencyAlert,
+} from "../lib/supabase/emergency";
 import "../styles/sos-alerts.css";
 
 const SEEN_KEY_PREFIX = "jicops:sos-seen:v1";
@@ -74,6 +74,10 @@ export function SOSAlertRuntime() {
 
   const [alerts, setAlerts] = useState<EmergencyAlert[]>([]);
   const [seenIds, setSeenIds] = useState<string[]>([]);
+  // Do not evaluate an SOS for sound until the profile's seen markers and
+  // this group's alert list have both been restored.
+  const [seenReadyKey, setSeenReadyKey] = useState("");
+  const [alertsReadyKey, setAlertsReadyKey] = useState("");
   const [pushState, setPushState] = useState<PushState>("checking");
   const [pushMessage, setPushMessage] = useState("");
   const [pushBusy, setPushBusy] = useState(false);
@@ -84,11 +88,11 @@ export function SOSAlertRuntime() {
   const unseenRef = useRef<EmergencyAlert[]>([]);
   const seenRef = useRef<string[]>([]);
 
-  const unseenAlerts = useMemo(() => alerts.filter((alert) =>
-    shouldAlarmForSosStatus(alert.status) &&
-    alert.profile_id !== userId &&
-    !seenIds.includes(alert.id)
-  ), [alerts, seenIds, userId]);
+  const sosStateReady = Boolean(seenKey) && seenReadyKey === seenKey && alertsReadyKey === seenKey;
+  const unseenAlerts = useMemo(() => {
+    if (!sosStateReady) return [];
+    return getUnseenSosAlerts(alerts, seenIds, userId);
+  }, [alerts, seenIds, userId, sosStateReady]);
   unseenRef.current = unseenAlerts;
   seenRef.current = seenIds;
 
@@ -128,32 +132,78 @@ export function SOSAlertRuntime() {
   }, []);
 
   const refreshAlerts = useCallback(async () => {
-    if (!groupId) {
+    if (!groupId || !userId || membership?.status !== "active") {
       setAlerts([]);
+      setAlertsReadyKey("");
       return;
     }
     try {
-      setAlerts(await listEmergencyAlerts(groupId));
+      const currentAlerts = await listEmergencyAlerts(groupId);
+      setAlerts(currentAlerts);
+      setAlertsReadyKey(seenKey);
     } catch (reason) {
       console.warn("JICOPS SOS alerts could not be refreshed:", reason);
     }
-  }, [groupId]);
+  }, [groupId, userId, membership?.status, seenKey]);
 
+  // Merge old browser-local markers with profile-level Supabase markers.
+  // This restores yesterday's "I've seen it" choices before the alarm can start.
   useEffect(() => {
-    if (!seenKey) {
+    if (!seenKey || !groupId || !userId || membership?.status !== "active") {
       setSeenIds([]);
-      return;
-    }
-    const nextSeen = readSeen(seenKey);
-    setSeenIds(nextSeen);
-  }, [seenKey]);
-
-  useEffect(() => {
-    if (!groupId || !userId || membership?.status !== "active") {
+      setSeenReadyKey("");
+      setAlertsReadyKey("");
       setAlerts([]);
       return;
     }
-    void refreshAlerts();
+
+    let active = true;
+    setSeenReadyKey("");
+    setAlertsReadyKey("");
+    const localSeen = readSeen(seenKey);
+    setSeenIds(localSeen);
+
+    void (async () => {
+      let remoteSeen: string[] = [];
+      try {
+        remoteSeen = await listSeenEmergencyAlertIds(groupId, userId);
+      } catch (reason) {
+        console.warn("JICOPS saved SOS seen markers could not be loaded; using this browser's saved markers:", reason);
+      }
+
+      const mergedSeen = [...new Set([...localSeen, ...remoteSeen])];
+      if (active) {
+        setSeenIds(mergedSeen);
+        try {
+          localStorage.setItem(seenKey, JSON.stringify(mergedSeen));
+        } catch {
+          // Supabase remains the durable source of truth.
+        }
+        setSeenReadyKey(seenKey);
+      }
+
+      // Migrate existing device-only markers into the account-level record.
+      const remoteSet = new Set(remoteSeen);
+      const localOnly = localSeen.filter((id) => !remoteSet.has(id));
+      if (localOnly.length > 0) {
+        const results = await Promise.allSettled(
+          localOnly.map((alertId) => markEmergencyAlertSeen(groupId, alertId)),
+        );
+        results.forEach((result) => {
+          if (result.status === "rejected") {
+            console.warn("JICOPS could not sync a local SOS seen marker:", result.reason);
+          }
+        });
+      }
+
+      if (active) await refreshAlerts();
+    })();
+
+    return () => { active = false; };
+  }, [seenKey, groupId, userId, membership?.status, refreshAlerts]);
+
+  useEffect(() => {
+    if (!groupId || !userId || membership?.status !== "active") return;
     const channel = subscribeToEmergencyAlerts(groupId, () => void refreshAlerts());
     return () => { void unsubscribeFromEmergencyAlerts(channel); };
   }, [groupId, userId, membership?.status, refreshAlerts]);
@@ -305,18 +355,33 @@ export function SOSAlertRuntime() {
     }
   }
 
-  function silenceOnThisDevice(alertId: string) {
-    if (!seenKey) return;
-    const nextSeen = [...new Set([...seenRef.current, alertId])];
-    localStorage.setItem(seenKey, JSON.stringify(nextSeen));
+  function persistSeenMarkers(alertIds: string[]) {
+    if (!seenKey || !groupId || alertIds.length === 0) return;
+    const nextSeen = [...new Set([...seenRef.current, ...alertIds])];
+    seenRef.current = nextSeen;
     setSeenIds(nextSeen);
+    try {
+      localStorage.setItem(seenKey, JSON.stringify(nextSeen));
+    } catch {
+      // The account-level Supabase marker still persists the preference.
+    }
+    void Promise.allSettled(alertIds.map((alertId) => markEmergencyAlertSeen(groupId, alertId)))
+      .then((results) => results.forEach((result) => {
+        if (result.status === "rejected") {
+          console.warn("JICOPS could not save an SOS seen marker to the account:", result.reason);
+        }
+      }));
+  }
+
+  function silenceOnThisDevice(alertId: string) {
+    // The UI handler keeps its existing name, but the marker is now profile-wide.
+    persistSeenMarkers([alertId]);
   }
 
   function silenceAllVisibleOnThisDevice() {
-    if (!seenKey || unseenRef.current.length === 0) return;
-    const nextSeen = [...new Set([...seenRef.current, ...unseenRef.current.map((alert) => alert.id)])];
-    localStorage.setItem(seenKey, JSON.stringify(nextSeen));
-    setSeenIds(nextSeen);
+    if (unseenRef.current.length === 0) return;
+    persistSeenMarkers(unseenRef.current.map((alert) => alert.id));
+    stopAlarm();
   }
 
   useEffect(() => () => {
@@ -353,7 +418,7 @@ export function SOSAlertRuntime() {
                   {call && <a href={call}><Phone size={14} /> Call</a>}
                   {map && <a href={map} target="_blank" rel="noreferrer"><MapPin size={14} /> Location <ExternalLink size={11} /></a>}
                   <button type="button" className="seen" onClick={() => silenceOnThisDevice(alert.id)}>
-                    <CheckCircle2 size={14} /> I've seen it · silence here
+                    <CheckCircle2 size={14} /> I've seen it · silence for my account
                   </button>
                 </div>
               </article>
@@ -364,13 +429,13 @@ export function SOSAlertRuntime() {
             <span>{audioUnavailable ? "Tap below to start the in-app alarm sound." : "Alarm repeats while this app is open until you mark each alert seen."}</span>
             <div>
               {audioUnavailable && <button type="button" className="start-sound" onClick={() => void startAlarm()}><BellRing size={14} /> Start sound</button>}
-              <button type="button" className="silence-all" onClick={silenceAllVisibleOnThisDevice}>I've seen all · silence this device</button>
+              <button type="button" className="silence-all" onClick={silenceAllVisibleOnThisDevice}>I've seen all · silence for my account</button>
               <button type="button" className="open-ops" onClick={() => navigate(isAdmin ? "/app/operations" : "/app/hq")}>
                 {isAdmin ? "Open SOS inbox" : "Open HQ"}
               </button>
             </div>
           </footer>
-          <p className="jicops-sos-local-note">Silencing applies only to this device. Other crew devices keep alerting until they mark the alert seen or an administrator resolves it. Acknowledgement does not stop the group alarm.</p>
+          <p className="jicops-sos-local-note">Seen markers are saved to your JICOPS profile, so these alerts stay silenced when you sign in again. Other members continue receiving alerts until they mark them seen or an administrator resolves them. Acknowledgement does not stop the group alarm.</p>
         </aside>
       )}
 
