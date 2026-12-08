@@ -1,21 +1,138 @@
-const CACHE = "jicops-shell-v3";
-const SHELL = ["/", "/manifest.webmanifest", "/brand/jicops-official.png", "/icons/icon-192.png", "/icons/icon-512.png"];
+const SHELL_CACHE = "jicops-shell-v4";
+const STATIC_CACHE = "jicops-static-v4";
+const SHELL_URLS = [
+  "/",
+  "/manifest.webmanifest",
+  "/brand/jicops-official.png",
+  "/icons/icon-192.png",
+  "/icons/icon-512.png",
+];
+const MAX_STATIC_CACHE_ENTRIES = 160;
+
+// Only these immutable, version-pinned Leaflet assets may be cached cross-origin.
+// Supabase responses, signed profile-photo URLs, user data and map tiles are excluded.
+const ALLOWED_LEAFLET_URLS = new Set([
+  "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css",
+  "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js",
+  "https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css",
+  "https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css",
+  "https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js",
+]);
+
+function isOpenStreetMapTile(url) {
+  return url.hostname === "tile.openstreetmap.org";
+}
+
+function isAllowedSameOriginStatic(url) {
+  if (url.origin !== self.location.origin) return false;
+  if (url.pathname.startsWith("/assets/")) return true;
+  return SHELL_URLS.includes(url.pathname);
+}
+
+function isCacheableResponse(response) {
+  if (!response || (!response.ok && response.type !== "opaque")) return false;
+  const cacheControl = response.headers?.get("cache-control") || "";
+  if (/no-store|private/i.test(cacheControl)) return false;
+  return true;
+}
+
+async function putBounded(cacheName, request, response) {
+  if (!isCacheableResponse(response)) return;
+  const cache = await caches.open(cacheName);
+  await cache.put(request, response.clone());
+  const keys = await cache.keys();
+  if (keys.length > MAX_STATIC_CACHE_ENTRIES) {
+    const excess = keys.length - MAX_STATIC_CACHE_ENTRIES;
+    await Promise.all(keys.slice(0, excess).map((key) => cache.delete(key)));
+  }
+}
+
+async function warmShell() {
+  const cache = await caches.open(SHELL_CACHE);
+  await Promise.all(SHELL_URLS.map(async (path) => {
+    try {
+      const response = await fetch(path, { credentials: "same-origin", cache: "reload" });
+      if (response.ok) await cache.put(path, response.clone());
+    } catch {
+      // Keep successfully cached shell resources even if one URL is unavailable.
+    }
+  }));
+}
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)));
-  self.skipWaiting();
+  event.waitUntil((async () => {
+    await warmShell();
+    await self.skipWaiting();
+  })());
 });
+
 self.addEventListener("activate", (event) => {
-  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)))));
-  self.clients.claim();
+  event.waitUntil((async () => {
+    const names = await caches.keys();
+    await Promise.all(names
+      .filter((name) =>
+        (name.startsWith("jicops-shell-") && name !== SHELL_CACHE) ||
+        (name.startsWith("jicops-static-") && name !== STATIC_CACHE) ||
+        name === "jicops-campus-v1",
+      )
+      .map((name) => caches.delete(name)));
+    await self.clients.claim();
+  })());
 });
+
 self.addEventListener("fetch", (event) => {
-  if (event.request.method !== "GET") return;
-  event.respondWith(fetch(event.request).then((response) => {
-    const copy = response.clone();
-    caches.open(CACHE).then((cache) => cache.put(event.request, copy));
+  const request = event.request;
+  if (request.method !== "GET") return;
+  if (request.headers.has("authorization")) return;
+
+  const url = new URL(request.url);
+
+  // The public OSM tile endpoint prohibits bulk/offline tile prefetching.
+  // Let normal browser HTTP caching rules apply; this worker never stores tiles.
+  if (isOpenStreetMapTile(url)) return;
+
+  // Do not intercept or cache Supabase, auth, edge-function, storage or any
+  // other unrecognised API response. This prevents private data leaking into a
+  // shared static cache on the device.
+  if (url.hostname.endsWith(".supabase.co") || url.hostname === "supabase.co") return;
+
+  if (request.mode === "navigate" && url.origin === self.location.origin) {
+    event.respondWith((async () => {
+      try {
+        const response = await fetch(request);
+        if (response.ok) {
+          const shell = await caches.open(SHELL_CACHE);
+          await shell.put("/", response.clone());
+        }
+        return response;
+      } catch {
+        const shell = await caches.open(SHELL_CACHE);
+        return (await shell.match("/")) || Response.error();
+      }
+    })());
+    return;
+  }
+
+  const sameOriginStatic = isAllowedSameOriginStatic(url);
+  const approvedLeaflet = url.origin === "https://unpkg.com" && ALLOWED_LEAFLET_URLS.has(url.href);
+  if (!sameOriginStatic && !approvedLeaflet) return;
+
+  event.respondWith((async () => {
+    const cacheName = approvedLeaflet ? STATIC_CACHE : SHELL_CACHE;
+    const cache = await caches.open(cacheName);
+    const cached = await cache.match(request);
+    if (cached) return cached;
+
+    const response = await fetch(request);
+    if (response.ok || response.type === "opaque") {
+      try {
+        await putBounded(cacheName, request, response);
+      } catch {
+        // Cache quota or storage failures must not break the online resource.
+      }
+    }
     return response;
-  }).catch(() => caches.match(event.request).then((cached) => cached || caches.match("/"))));
+  })());
 });
 
 self.addEventListener("push", (event) => {
@@ -37,9 +154,6 @@ self.addEventListener("push", (event) => {
       }
     });
 
-    // Keep the foreground JICOPS alarm path, but still show a visible
-    // notification. Safari on iOS expects a user-visible notification for
-    // every Web Push event; silently consuming a push can revoke permission.
     if (isEmergency && visibleClient) {
       visibleClient.postMessage({ type: "JICOPS_SOS_PUSH", payload });
     }
@@ -61,8 +175,6 @@ self.addEventListener("push", (event) => {
     };
 
     if (visibleClient) {
-      // Foreground in-app sound should handle the alert; keep the required
-      // visible notification silent to avoid stacking a second alarm sound.
       notificationOptions.silent = true;
     } else if (isEmergency) {
       notificationOptions.vibrate = [550, 220, 550, 220, 900];
