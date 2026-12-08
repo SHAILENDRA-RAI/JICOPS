@@ -96,7 +96,10 @@ export function TrackingProvider({ children }: PropsWithChildren) {
       if (background) await jicopsNative.stopTracking({ revoke: true });
       await initializeOfflineStore();
       if (user?.id) {
-        await offlineStore.removeOperations(["location", "location_state"], user.id);
+        if (membership?.group_id) {
+          // Do not remove this profile's queued location data for another group.
+          await offlineStore.removeOperations(["location", "location_state"], user.id, membership.group_id);
+        }
         await offlineStore.setMeta(trackingMetaKey("locationSharing", user.id), "false");
         await offlineStore.setMeta(trackingMetaKey("backgroundTracking", user.id), "false");
       }
@@ -104,6 +107,7 @@ export function TrackingProvider({ children }: PropsWithChildren) {
       setSharing(false);
       setBackground(false);
       setNativeState("stopped");
+      lastPublished.current = null;
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Location sharing could not be stopped cleanly.");
       throw reason;
@@ -127,8 +131,8 @@ export function TrackingProvider({ children }: PropsWithChildren) {
       await initializeOfflineStore();
       await offlineStore.setMeta(trackingMetaKey("locationSharing", user.id), "true");
       await offlineStore.setMeta(trackingMetaKey("backgroundTracking", user.id), "false");
-      // Queue the state transition before the first coordinate so a new
-      // session cannot try to publish a location before sharing is enabled.
+      // The location-state event is created before the first sample so queue
+      // order preserves permission state before coordinate delivery.
       await offline.queue("location_state", { enabled: true });
       await queueSignal(initialSignal);
 
@@ -204,8 +208,8 @@ export function TrackingProvider({ children }: PropsWithChildren) {
     if (background && nativeState === "running") await startBackground(next);
   }, [user?.id, background, nativeState, startBackground]);
 
-  // Keep lifecycle callbacks fresh without tearing down the native event
-  // listeners or foreground GPS watcher on every OfflineContext state change.
+  // Keep lifecycle callbacks fresh without tearing down native listeners or the
+  // foreground GPS watcher on every OfflineContext state change.
   useEffect(() => { startRef.current = start; }, [start]);
   useEffect(() => { drainNativeRef.current = drainNative; }, [drainNative]);
   useEffect(() => { queueSignalRef.current = queueSignal; }, [queueSignal]);
@@ -224,15 +228,13 @@ export function TrackingProvider({ children }: PropsWithChildren) {
     });
 
     void initializeOfflineStore().then(async () => {
-      if (!active) return;
-      if (!user?.id) return;
+      if (!active || !user?.id) return;
       const preferenceKey = trackingMetaKey("locationSharing", user.id);
       const savedPreference = await offlineStore.getMeta(preferenceKey);
       const legacyPreference = await offlineStore.getMeta("locationSharing");
       if ((savedPreference === undefined || savedPreference === null) && legacyPreference !== undefined && legacyPreference !== null) {
-        // The old preference was device-global and cannot safely be assigned
-        // to this profile. Stop a potentially restored native session and ask
-        // this member to opt in explicitly from My Identity.
+        // A legacy device-global preference cannot safely be assigned to this
+        // profile. Stop a restored session and request explicit opt-in again.
         await offlineStore.setMeta(preferenceKey, "false");
         await offlineStore.setMeta(trackingMetaKey("backgroundTracking", user.id), "false");
         await jicopsNative.stopTracking({ revoke: true }).catch(() => undefined);
@@ -265,7 +267,7 @@ export function TrackingProvider({ children }: PropsWithChildren) {
 
     void jicopsNative.addListener("locationSample", () => {
       void drainNativeRef.current().catch((reason) => {
-        if (active) setError(reason instanceof Error ? reason.message : "Native location samples could not be synced locally.");
+        if (active) setError(reason instanceof Error ? reason.message : "Native location samples could not be saved locally.");
       });
     }).then((handle) => {
       if (active) locationHandle = handle;
