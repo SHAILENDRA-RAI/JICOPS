@@ -1,0 +1,535 @@
+/* JICOPS Travel feature — scoped class names only. */
+
+.jicops-travel-icon-button {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(180, 146, 255, 0.22);
+  border-radius: 999px;
+  color: #f7f3ff;
+  background: linear-gradient(135deg, rgba(109, 68, 230, 0.92), rgba(222, 79, 145, 0.92));
+  cursor: pointer;
+  transition: transform 150ms ease, filter 150ms ease, box-shadow 150ms ease;
+  padding: 0;
+}
+
+.jicops-travel-icon-button:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.12);
+  box-shadow: 0 0 18px rgba(150, 94, 255, 0.24);
+}
+
+.jicops-travel-icon-button:focus-visible,
+.jicops-travel-connect-trigger:focus-visible,
+.jicops-travel-dialog-close:focus-visible,
+.jicops-travel-primary-button:focus-visible,
+.jicops-travel-later-button:focus-visible {
+  outline: 2px solid #c4a5ff;
+  outline-offset: 3px;
+}
+
+.jicops-travel-icon-svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.jicops-travel-connect-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 42px;
+  padding: 0 16px;
+  border: 1px solid rgba(170, 132, 255, 0.32);
+  border-radius: 12px;
+  color: #f7f3ff;
+  background: rgba(110, 71, 213, 0.15);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.jicops-travel-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 22px;
+  background: rgba(4, 4, 8, 0.78);
+  backdrop-filter: blur(11px);
+  -webkit-backdrop-filter: blur(11px);
+}
+
+.jicops-travel-link-dialog,
+.jicops-travel-details-dialog {
+  position: relative;
+  width: min(100%, 480px);
+  max-height: min(88vh, 900px);
+  overflow: hidden;
+  border: 1px solid rgba(190, 164, 255, 0.18);
+  border-radius: 23px;
+  color: #f5f1ff;
+  background: linear-gradient(145deg, #15131b 0%, #0e0d12 68%, #141019 100%);
+  box-shadow: 0 25px 90px rgba(0, 0, 0, 0.56);
+}
+
+.jicops-travel-link-dialog {
+  padding: 31px;
+}
+
+.jicops-travel-dialog-close {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 50%;
+  color: #d8d1e5;
+  background: rgba(255, 255, 255, 0.045);
+  font: inherit;
+  font-size: 23px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.jicops-travel-dialog-close:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.jicops-travel-dialog-symbol {
+  width: 51px;
+  height: 51px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 20px;
+  border: 1px solid rgba(182, 140, 255, 0.25);
+  border-radius: 16px;
+  background: linear-gradient(145deg, rgba(106, 72, 222, 0.25), rgba(237, 95, 146, 0.16));
+  font-size: 24px;
+}
+
+.jicops-travel-eyebrow {
+  margin: 0 0 8px;
+  color: #a89bbd;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.19em;
+  text-transform: uppercase;
+}
+
+.jicops-travel-link-dialog h2,
+.jicops-travel-modal-header h2 {
+  margin: 0;
+  color: #fbf9ff;
+  font-size: clamp(23px, 4vw, 29px);
+  font-weight: 650;
+  letter-spacing: -0.045em;
+  line-height: 1.12;
+}
+
+.jicops-travel-subtitle {
+  margin: 12px 0 23px;
+  color: #a8a1b3;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.jicops-travel-form {
+  display: grid;
+  gap: 15px;
+}
+
+.jicops-travel-form label {
+  display: grid;
+  gap: 8px;
+  color: #d7d0e2;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.jicops-travel-form input {
+  width: 100%;
+  min-height: 47px;
+  box-sizing: border-box;
+  padding: 0 13px;
+  border: 1px solid rgba(205, 188, 230, 0.15);
+  border-radius: 11px;
+  outline: none;
+  color: #fbf9ff;
+  background: rgba(255, 255, 255, 0.055);
+  font: inherit;
+  font-size: 14px;
+}
+
+.jicops-travel-form input::placeholder {
+  color: #777181;
+}
+
+.jicops-travel-form input:focus {
+  border-color: rgba(175, 132, 255, 0.72);
+  box-shadow: 0 0 0 3px rgba(143, 100, 255, 0.13);
+}
+
+.jicops-travel-primary-button {
+  min-height: 47px;
+  margin-top: 3px;
+  border: 0;
+  border-radius: 12px;
+  color: white;
+  background: linear-gradient(105deg, #7152dc, #c453a5 62%, #e77f74);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.jicops-travel-primary-button:disabled {
+  opacity: 0.62;
+  cursor: wait;
+}
+
+.jicops-travel-later-button {
+  width: 100%;
+  min-height: 38px;
+  margin-top: 7px;
+  border: 0;
+  color: #a69eaf;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.jicops-travel-form-message {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.jicops-travel-form-message.error {
+  border: 1px solid rgba(255, 126, 126, 0.22);
+  color: #ffb8b8;
+  background: rgba(195, 54, 54, 0.11);
+}
+
+.jicops-travel-form-message.success {
+  border: 1px solid rgba(90, 221, 168, 0.22);
+  color: #a8f0d0;
+  background: rgba(39, 161, 112, 0.11);
+}
+
+.jicops-travel-details-dialog {
+  width: min(100%, 720px);
+  display: flex;
+  flex-direction: column;
+}
+
+.jicops-travel-modal-header {
+  position: relative;
+  flex: 0 0 auto;
+  padding: 27px 29px 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  background: radial-gradient(ellipse at 88% 0%, rgba(128, 76, 219, 0.17), transparent 47%);
+}
+
+.jicops-travel-modal-header .jicops-travel-dialog-close {
+  top: 24px;
+  right: 25px;
+}
+
+.jicops-travel-member-name {
+  margin: 8px 0 0;
+  color: #c1b8ce;
+  font-size: 13px;
+}
+
+.jicops-travel-modal-content {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.jicops-travel-journey-card {
+  min-width: 0;
+  padding: 19px;
+  border: 1px solid rgba(207, 190, 235, 0.11);
+  border-radius: 17px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.018));
+}
+
+.jicops-travel-journey-topline,
+.jicops-travel-train-heading,
+.jicops-travel-route,
+.jicops-travel-timing-grid,
+.jicops-travel-allocation-grid {
+  display: flex;
+  justify-content: space-between;
+}
+
+.jicops-travel-journey-topline {
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.jicops-travel-journey-index {
+  color: #bd9aff;
+  font-size: 9px;
+  font-weight: 850;
+  letter-spacing: 0.17em;
+}
+
+.jicops-travel-class-pill {
+  max-width: 60%;
+  padding: 5px 8px;
+  overflow: hidden;
+  border: 1px solid rgba(190, 158, 255, 0.18);
+  border-radius: 999px;
+  color: #d8c9ff;
+  background: rgba(133, 92, 222, 0.11);
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 0.055em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jicops-travel-train-heading {
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.jicops-travel-train-heading h3 {
+  margin: 0;
+  color: #fbf9ff;
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+
+.jicops-travel-train-heading p {
+  margin: 5px 0 0;
+  color: #827b8e;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.jicops-travel-train-mark {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  color: #d5baff;
+  background: rgba(157, 113, 255, 0.12);
+}
+
+.jicops-travel-route {
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0 17px;
+}
+
+.jicops-travel-station {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+
+.jicops-travel-station.destination {
+  text-align: right;
+}
+
+.jicops-travel-station strong {
+  color: #f2ebff;
+  font-size: 19px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+}
+
+.jicops-travel-station span {
+  max-width: 170px;
+  color: #aaa2b5;
+  font-size: 11px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.jicops-travel-route-track {
+  min-width: 36px;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.jicops-travel-route-track span {
+  width: 5px;
+  height: 5px;
+  flex: 0 0 5px;
+  border: 1px solid #b899ff;
+  border-radius: 50%;
+}
+
+.jicops-travel-route-track i {
+  height: 1px;
+  flex: 1 1 auto;
+  background: linear-gradient(90deg, #8267ca, #d16e9e);
+}
+
+.jicops-travel-timing-grid {
+  gap: 12px;
+  padding: 13px 0 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.065);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.065);
+}
+
+.jicops-travel-timing-grid > div {
+  min-width: 0;
+  display: grid;
+  gap: 5px;
+}
+
+.jicops-travel-timing-grid .arrival {
+  text-align: right;
+}
+
+.jicops-travel-timing-grid span,
+.jicops-travel-allocation-grid span {
+  color: #81798d;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+}
+
+.jicops-travel-timing-grid strong {
+  color: #f5efff;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.jicops-travel-timing-grid small {
+  color: #9890a3;
+  font-size: 10px;
+}
+
+.jicops-travel-allocation-grid {
+  display: grid;
+  grid-template-columns: 0.75fr 0.85fr 1.4fr;
+  gap: 10px;
+  padding-top: 14px;
+}
+
+.jicops-travel-allocation-grid > div {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+
+.jicops-travel-allocation-grid strong {
+  color: #dcd3e9;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.jicops-travel-allocation-primary strong {
+  color: #ffffff;
+  font-size: 19px;
+  font-weight: 780;
+  letter-spacing: -0.02em;
+}
+
+.jicops-travel-state {
+  padding: 25px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 13px;
+  color: #bdb5c8;
+  background: rgba(255, 255, 255, 0.035);
+  font-size: 13px;
+  text-align: center;
+}
+
+.jicops-travel-state.error {
+  color: #ffb8b8;
+}
+
+@media (max-width: 560px) {
+  .jicops-travel-overlay {
+    align-items: flex-end;
+    padding: 10px;
+  }
+
+  .jicops-travel-link-dialog,
+  .jicops-travel-details-dialog {
+    width: 100%;
+    max-height: 91vh;
+    border-radius: 21px 21px 15px 15px;
+  }
+
+  .jicops-travel-link-dialog {
+    padding: 27px 21px 22px;
+  }
+
+  .jicops-travel-modal-header {
+    padding: 23px 20px 17px;
+  }
+
+  .jicops-travel-modal-header .jicops-travel-dialog-close {
+    top: 20px;
+    right: 17px;
+  }
+
+  .jicops-travel-modal-content {
+    padding: 13px;
+  }
+
+  .jicops-travel-journey-card {
+    padding: 15px;
+  }
+
+  .jicops-travel-train-heading h3 {
+    font-size: 17px;
+  }
+
+  .jicops-travel-station span {
+    max-width: 125px;
+    font-size: 10px;
+  }
+
+  .jicops-travel-allocation-grid {
+    grid-template-columns: 0.75fr 0.85fr 1.25fr;
+    gap: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jicops-travel-icon-button {
+    transition: none;
+  }
+}
