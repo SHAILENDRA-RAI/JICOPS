@@ -1,7 +1,6 @@
 /**
- * Backwards-compatible import path for JICOPS emergency Realtime consumers.
- * The implementation is centralised in emergency.ts so every consumer uses
- * the same unique-topic and removeChannel lifecycle.
+ * Backwards-compatible import path for older JICOPS components.
+ * All emergency consumers share the same unique-channel implementation.
  */
 export {
   subscribeToEmergencyAlerts,
