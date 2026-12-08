@@ -1,4 +1,5 @@
 /* JICOPS Travel feature — scoped class names only. */
+.identity-travel-connect { display: flex; justify-content: flex-start; margin: 12px 0 20px; }
 
 .jicops-travel-icon-button {
   width: 38px;
