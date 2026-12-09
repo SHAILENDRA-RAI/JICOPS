@@ -15,6 +15,8 @@ import { initializeOfflineStore, offlineStore } from "../lib/offline/store";
 import { NotificationCenter } from "./NotificationCenter";
 import { OfflineIndicator } from "./OfflineIndicator";
 import { SOSAlertRuntime } from "./SOSAlertRuntime";
+import { JICOPS_TRAVEL_GROUP_ID, TravelProfileLinker } from "../features/travel";
+import { supabase } from "../lib/supabase/client";
 
 const nav = [
   { to: "/app/hq", label: "HQ", icon: LayoutDashboard },
@@ -78,7 +80,7 @@ function DefaultLocationSharing() {
 
 export function AppShell() {
   const location = useLocation();
-  const { user } = useAuth();
+  const { user, membership } = useAuth();
   const isChatRoute = location.pathname.startsWith("/app/chat");
 
   const displayName =
@@ -93,6 +95,9 @@ export function AppShell() {
     <div className={`app-frame${isChatRoute ? " chat-mode" : ""}`}>
       <DefaultLocationSharing />
       <SOSAlertRuntime />
+      {membership?.status === "active" && membership.group_id === JICOPS_TRAVEL_GROUP_ID && (
+        <TravelProfileLinker supabase={supabase} userId={user?.id} mode="auto" />
+      )}
       <aside className="sidebar">
         <NavLink to="/" className="side-logo">
           <img src="/brand/jicops-official.png" alt="JICOPS" />

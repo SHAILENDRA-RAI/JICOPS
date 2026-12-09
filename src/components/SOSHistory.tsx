@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, Clock3, ExternalLink, MapPin, RefreshCw, S
 import {
   listEmergencyAlerts,
   subscribeToEmergencyAlerts,
+  unsubscribeFromEmergencyAlerts,
   type EmergencyAlert,
   type EmergencyStatus,
 } from "../lib/supabase/emergency";
@@ -62,7 +63,7 @@ export function SOSHistory({ groupId }: { groupId: string }) {
     void refresh();
     if (!groupId) return;
     const channel = subscribeToEmergencyAlerts(groupId, () => void refresh(true));
-    return () => { void channel.unsubscribe(); };
+    return () => { void unsubscribeFromEmergencyAlerts(channel); };
   }, [groupId, refresh]);
 
   const counts = useMemo(() => ({

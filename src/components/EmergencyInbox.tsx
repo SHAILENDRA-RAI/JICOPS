@@ -13,13 +13,11 @@ import { SectionTitle } from "./ui";
 import {
   listEmergencyAlerts,
   updateEmergencyAlertStatus,
+  subscribeToEmergencyAlerts,
+  unsubscribeFromEmergencyAlerts,
   type EmergencyAlert,
   type EmergencyStatus,
 } from "../lib/supabase/emergency";
-import {
-  subscribeToEmergencyAlerts,
-  unsubscribeFromEmergencyAlerts,
-} from "../lib/supabase/emergencyRealtime";
 import "../styles/operations-emergency.css";
 
 type Filter = "active" | "acknowledged" | "resolved" | "all";
