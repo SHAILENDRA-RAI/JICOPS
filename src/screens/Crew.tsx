@@ -1,10 +1,18 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Grid2X2, List, MapPin, MessageCircle, Phone, Search, Star } from "lucide-react";
 import { useNavigate } from "react-router";
 import { MemberSheet } from "../components/MemberSheet";
 import { Avatar, Eyebrow, StatusDot } from "../components/ui";
 import type { Member, SharingState } from "../types";
 import { useCrew } from "../hooks/useCrew";
+import { useAuth } from "../contexts/AuthContext";
+import { supabase } from "../lib/supabase/client";
+import {
+  JICOPS_TRAVEL_GROUP_ID,
+  TrainDetailsModal,
+  TrainIconButton,
+  useLinkedTravelRoster,
+} from "../features/travel";
 import "../styles/crew-list-view.css";
 
 const filters: Array<{ id: "all" | SharingState; label: string }> = [
@@ -17,6 +25,14 @@ const filters: Array<{ id: "all" | SharingState; label: string }> = [
 export function Crew() {
   const navigate = useNavigate();
   const { crew: members, loading, error, refresh } = useCrew();
+  const { membership } = useAuth();
+  const travelEnabled = membership?.status === "active" && membership.group_id === JICOPS_TRAVEL_GROUP_ID;
+  const { membersByProfileId, error: travelError } = useLinkedTravelRoster(
+    supabase,
+    JICOPS_TRAVEL_GROUP_ID,
+    travelEnabled,
+  );
+  const [travelSelection, setTravelSelection] = useState<{ travelMemberId: string; memberName: string } | null>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | SharingState>("all");
   const [selected, setSelected] = useState<Member | null>(null);
@@ -46,6 +62,8 @@ export function Crew() {
     navigate("/app/chat", { state: member?.profileId ? { openProfileId: member.profileId } : null });
   }
 
+  const closeTravelDetails = useCallback(() => setTravelSelection(null), []);
+
   return (
     <div className="page crew-page">
       <header className="page-heading crew-page-heading">
@@ -67,6 +85,7 @@ export function Crew() {
 
       {loading && members.length === 0 && <div className="data-message">Loading authorised crew…</div>}
       {error && <div className="data-message error">{error} <button type="button" onClick={() => void refresh()}>Retry</button></div>}
+      {travelError && <div className="data-message error">Train travel details could not be loaded: {travelError}</div>}
 
       <div className="crew-toolbar">
         <label>
@@ -122,6 +141,11 @@ export function Crew() {
               <span><MapPin /> {member.sharing === "paused" ? "Off radar" : member.sharing === "stale" ? "Last signal" : member.distance || "Location active"}</span>
               <div>
                 {member.phone && <a href={`tel:${member.phone.trim().replace(/[^0-9+*#,;]/g, "")}`} onClick={(event) => event.stopPropagation()} aria-label={`Call ${member.name}`}><Phone /></a>}
+                <TrainIconButton
+                  travelMemberId={member.profileId ? membersByProfileId[member.profileId]?.id : null}
+                  memberName={member.name}
+                  onClick={(travelMemberId, memberName) => setTravelSelection({ travelMemberId, memberName })}
+                />
                 {member.profileId && <button type="button" className="crew-card-chat" onClick={(event) => { event.stopPropagation(); openChat(member); }} aria-label={`Chat with ${member.name}`} title={`Chat with ${member.name}`}><MessageCircle /></button>}
               </div>
             </div>
@@ -130,6 +154,14 @@ export function Crew() {
       </div>
 
       <MemberSheet member={selected} onClose={() => setSelected(null)} />
+      <TrainDetailsModal
+        supabase={supabase}
+        groupId={JICOPS_TRAVEL_GROUP_ID}
+        travelMemberId={travelSelection?.travelMemberId ?? null}
+        memberName={travelSelection?.memberName ?? "JICOPS member"}
+        open={Boolean(travelSelection)}
+        onClose={closeTravelDetails}
+      />
     </div>
   );
 }

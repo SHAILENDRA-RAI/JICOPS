@@ -114,6 +114,7 @@ export function TravelProfileLinker({
       if (isSuccess) {
         setAlreadyLinked(true);
         if (userId) markDismissed(userId);
+        window.dispatchEvent(new CustomEvent("jicops:travel-profile-linked", { detail: { profileId: userId } }));
         await onLinked?.();
         window.setTimeout(() => setOpen(false), 900);
       }

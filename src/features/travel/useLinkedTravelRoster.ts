@@ -56,6 +56,9 @@ export function useLinkedTravelRoster(
 
   useEffect(() => {
     void refresh();
+    const onTravelProfileLinked = () => { void refresh(); };
+    window.addEventListener("jicops:travel-profile-linked", onTravelProfileLinked);
+    return () => window.removeEventListener("jicops:travel-profile-linked", onTravelProfileLinked);
   }, [refresh]);
 
   return { membersByProfileId, loading, error, refresh };
